@@ -12,11 +12,20 @@ function load(): DB {
       const s = seedDB()
       const pIds = new Set((parsed.products ?? []).map((x: { id: string }) => x.id))
       const rIds = new Set((parsed.recipes ?? []).map((x: { id: string }) => x.id))
+      const srIds = new Set((parsed.settingRuns ?? []).map((x: { id: string }) => x.id))
+      const moIds = new Set((parsed.mixOrders ?? []).map((x: { id: string }) => x.id))
+      const runIds = new Set((parsed.runs ?? []).map((x: { id: string }) => x.id))
+      const lotIds = new Set((parsed.lots ?? []).map((x: { id: string }) => x.id))
       return {
         ...s,
         ...parsed,
+        user: parsed.user || s.user,
         products: [...(parsed.products ?? []), ...s.products.filter((x) => !pIds.has(x.id))],
-        recipes: [...(parsed.recipes ?? []), ...s.recipes.filter((x) => !rIds.has(x.id))],
+        recipes: [...s.recipes.filter((x) => !rIds.has(x.id)), ...(parsed.recipes ?? [])],
+        settingRuns: [...s.settingRuns.filter((x) => !srIds.has(x.id)), ...(parsed.settingRuns ?? [])],
+        mixOrders: [...s.mixOrders.filter((x) => !moIds.has(x.id)), ...(parsed.mixOrders ?? [])],
+        runs: [...s.runs.filter((x) => !runIds.has(x.id)), ...(parsed.runs ?? [])],
+        lots: [...s.lots.filter((x) => !lotIds.has(x.id)), ...(parsed.lots ?? [])],
         settings: { ...s.settings, ...(parsed.settings ?? {}) },
       }
     }

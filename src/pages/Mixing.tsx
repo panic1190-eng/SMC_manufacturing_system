@@ -16,7 +16,7 @@ export const MIX_STEPS: { n: number; name: string; cats: MatCat[]; rpm: string }
 
 export default function Mixing() {
   const db = useDB()
-  const [openId, setOpenId] = useState<string>('')
+  const [openId, setOpenId] = useState<string>(() => db.mixOrders[0]?.id ?? '')
   const usable = db.recipes.filter((r) => r.status !== 'retired')
   const [recipeId, setRecipeId] = useState(usable[0]?.id ?? '')
   const [resinKg, setResinKg] = useState(350)

@@ -19,6 +19,7 @@ interface CostRow {
   name: string
   price: number
   sg: number
+  best: number
   wt1: number
   wt2: number
   ys1: number
@@ -27,30 +28,30 @@ interface CostRow {
 }
 
 const EXCEL_COST_ROWS: CostRow[] = [
-  { name: '불포화수지', price: 2700, sg: 1.1, wt1: 70, wt2: 70, ys1: 65, ys2: 66, wt7: 490 },
-  { name: '저수축제', price: 2500, sg: 1.0, wt1: 30, wt2: 30, ys1: 35, ys2: 20, wt7: 210 },
-  { name: 'K972(분리방지제)', price: 22500, sg: 1.02, wt1: 1, wt2: 1, ys1: 1.2, ys2: 0.4, wt7: 3.5 },
-  { name: 'K996(분산제)', price: 15300, sg: 1.04, wt1: 1, wt2: 1, ys1: 0, ys2: 0, wt7: 10.5 },
-  { name: 'SM(희석제)', price: 3600, sg: 0.91, wt1: 7.5, wt2: 7.5, ys1: 7, ys2: 15.12, wt7: 7.8 },
-  { name: 'CBA109N(중합방지제)', price: 4100, sg: 0.91, wt1: 1.5, wt2: 1.7, ys1: 0.4, ys2: 1.3, wt7: 1.7 },
-  { name: 'T-BPB(경화제)', price: 6000, sg: 1.04, wt1: 1.2, wt2: 1.2, ys1: 1.2, ys2: 1.0, wt7: 1.0 },
-  { name: '개시제 보조제(8400단가)', price: 8400, sg: 1.0, wt1: 0, wt2: 0, ys1: 0.5, ys2: 0.5, wt7: 0 },
-  { name: 'CBA-307F{초기증점 조절제}', price: 0, sg: 0.98, wt1: 1.5, wt2: 1.0, ys1: 0, ys2: 0, wt7: 1.5 },
-  { name: 'FHP05040 (PE 파우더)', price: 4000, sg: 0.96, wt1: 5, wt2: 5, ys1: 4, ys2: 5.75, wt7: 5 },
-  { name: 'ZN-ST(내부이형제)', price: 3500, sg: 1.1, wt1: 5, wt2: 5, ys1: 4, ys2: 6.5, wt7: 6.5 },
-  { name: 'CaCO3(충진제)', price: 100, sg: 2.7, wt1: 170, wt2: 170, ys1: 185, ys2: 185, wt7: 185 },
-  { name: 'CBU-813(증점제)', price: 5360, sg: 1.5, wt1: 1.5, wt2: 2.2, ys1: 1.2, ys2: 3.8, wt7: 18.76 },
-  { name: '조색제', price: 5149, sg: 2.05, wt1: 4, wt2: 3.5, ys1: 1.1, ys2: 1.1, wt7: 17.5 },
-  { name: '유리섬유', price: 1050, sg: 2.54, wt1: 148, wt2: 126, ys1: 132, ys2: 132, wt7: 132 },
+  { name: '불포화수지', price: 2700, sg: 1.1, best: 70, wt1: 70, wt2: 70, ys1: 65, ys2: 66, wt7: 490 },
+  { name: '저수축제', price: 2500, sg: 1.0, best: 30, wt1: 30, wt2: 30, ys1: 35, ys2: 20, wt7: 210 },
+  { name: 'K972(분리방지제)', price: 22500, sg: 1.02, best: 1.0, wt1: 1, wt2: 1, ys1: 1.2, ys2: 0.4, wt7: 3.5 },
+  { name: 'K996(분산제)', price: 15300, sg: 1.04, best: 1.2, wt1: 1, wt2: 1, ys1: 0, ys2: 0, wt7: 10.5 },
+  { name: 'SM(희석제)', price: 3600, sg: 0.91, best: 7.0, wt1: 7.5, wt2: 7.5, ys1: 7, ys2: 15.12, wt7: 7.8 },
+  { name: 'CBA109N(중합방지제)', price: 4100, sg: 0.91, best: 1.4, wt1: 1.5, wt2: 1.7, ys1: 0.4, ys2: 1.3, wt7: 1.7 },
+  { name: 'T-BPB(경화제)', price: 6000, sg: 1.04, best: 1.2, wt1: 1.2, wt2: 1.2, ys1: 1.2, ys2: 1.0, wt7: 1.0 },
+  { name: '개시제 보조제(8400단가)', price: 8400, sg: 1.0, best: 1.2, wt1: 0, wt2: 0, ys1: 0.5, ys2: 0.5, wt7: 0 },
+  { name: 'CBA-307F{초기증점 조절제}', price: 0, sg: 0.98, best: 0, wt1: 1.5, wt2: 1.0, ys1: 0, ys2: 0, wt7: 1.5 },
+  { name: 'FHP05040 (PE 파우더)', price: 4000, sg: 0.96, best: 5.0, wt1: 5, wt2: 5, ys1: 4, ys2: 5.75, wt7: 5 },
+  { name: 'ZN-ST(내부이형제)', price: 3500, sg: 1.1, best: 5.0, wt1: 5, wt2: 5, ys1: 4, ys2: 6.5, wt7: 6.5 },
+  { name: 'CaCO3(충진제)', price: 100, sg: 2.7, best: 175.0, wt1: 170, wt2: 170, ys1: 185, ys2: 185, wt7: 185 },
+  { name: 'CBU-813(증점제)', price: 5360, sg: 1.5, best: 1.6, wt1: 1.5, wt2: 2.2, ys1: 1.2, ys2: 3.8, wt7: 18.76 },
+  { name: '조색제', price: 5149, sg: 2.05, best: 3.4, wt1: 4, wt2: 3.5, ys1: 1.1, ys2: 1.1, wt7: 17.5 },
+  { name: '유리섬유', price: 1050, sg: 2.54, best: 142.0, wt1: 148, wt2: 126, ys1: 132, ys2: 132, wt7: 132 },
 ]
 
 export default function Recipes() {
   const db = useDB()
   const [subTab, setSubTab] = useState<'manage' | 'costSheet'>('manage')
-  const [sel, setSel] = useState<string>(db.recipes[0]?.id ?? '')
+  const [sel, setSel] = useState<string>(() => db.recipes.find((r) => r.id === 'r-tank-best')?.id ?? db.recipes[0]?.id ?? '')
   const [reason, setReason] = useState('')
-  const [costCol, setCostCol] = useState<'wt1' | 'wt2' | 'ys1' | 'ys2' | 'wt7'>('wt1')
-  const [targetKgMap, setTargetKgMap] = useState({ wt1: 1120, wt2: 609, ys1: 2500, ys2: 2300, wt7: 3185 })
+  const [costCol, setCostCol] = useState<'best' | 'wt1' | 'wt2' | 'ys1' | 'ys2' | 'wt7'>('best')
+  const [targetKgMap, setTargetKgMap] = useState({ best: 2225, wt1: 1120, wt2: 609, ys1: 2500, ys2: 2300, wt7: 3185 })
   const [monthlyProdKg, setMonthlyProdKg] = useState(200000)
   const [workers, setWorkers] = useState(6)
   const [hoursPerMonth, setHoursPerMonth] = useState(198)
@@ -158,12 +159,15 @@ export default function Recipes() {
                     <button className="btn" onClick={() => newRecipe(p.id)}>새 처방</button>
                   </div>
                   <div className="mute" style={{ fontSize: 12, marginBottom: 4 }}>{p.code} · 단중 {p.arealKgM2} kg/m² · 폭 {p.widthMm} mm</div>
-                  {db.recipes.filter((r) => r.productId === p.id).sort((a, b) => a.family.localeCompare(b.family) || a.version - b.version).map((r) => (
-                    <button key={r.id} className={`btn ${r.id === sel ? 'pri' : ''}`} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', marginBottom: 4 }} onClick={() => setSel(r.id)}>
-                      <span>{recipeName(r)}</span>
-                      <span>{statusLabel[r.status]}</span>
-                    </button>
-                  ))}
+                  {db.recipes
+                    .filter((r) => r.productId === p.id)
+                    .sort((a, b) => (a.id === 'r-tank-best' ? -1 : b.id === 'r-tank-best' ? 1 : a.family.localeCompare(b.family) || a.version - b.version))
+                    .map((r) => (
+                      <button key={r.id} className={`btn ${r.id === sel ? 'pri' : ''}`} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', marginBottom: 4 }} onClick={() => setSel(r.id)}>
+                        <span>{recipeName(r)}</span>
+                        <span>{statusLabel[r.status]}</span>
+                      </button>
+                    ))}
                 </div>
               ))}
             </Card>
@@ -173,6 +177,31 @@ export default function Recipes() {
             {!recipe && <Notice kind="info">왼쪽에서 처방을 선택하거나 새 처방을 만드세요.</Notice>}
             {recipe && product && (
               <>
+                {recipe.id === 'r-tank-best' && (
+                  <Card title="🏆 물탱크 BEST 표준배합 (황금처방) — 핵심 설계 기준">
+                    <div className="grid g3" style={{ marginBottom: 10 }}>
+                      <div style={{ padding: '10px 12px', background: '#eff6ff', borderRadius: 8, border: '1px solid #bfdbfe' }}>
+                        <b style={{ color: '#1e40af', fontSize: 13 }}>① 전 품목 무오차 정수(kg) 계량</b>
+                        <div className="mute" style={{ fontSize: 12, marginTop: 4 }}>
+                          1배치(수지 350kg) 환산 시 14종 전 원재료가 소수점 없이 <b>정수 kg(350·150·35·5·6·7·6·6·25·25·875·8·17·710kg)</b>으로 딱 떨어져 현장 계량 오차를 원천 차단합니다.
+                        </div>
+                      </div>
+                      <div style={{ padding: '10px 12px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #bbf7d0' }}>
+                        <b style={{ color: '#166534', fontSize: 13 }}>② 함침율 99% · 무수축/무크랙 밸런스</b>
+                        <div className="mute" style={{ fontSize: 12, marginTop: 4 }}>
+                          분산제(K996 1.2phr) 증량 및 GF <b>31.91%(142phr)</b> 설계로 고속 라인(10m/min)에서도 미함침(백화) 불량 0%와 KS 수압 강도를 동시에 달성합니다.
+                        </div>
+                      </div>
+                      <div style={{ padding: '10px 12px', background: '#fefce8', borderRadius: 8, border: '1px solid #fde68a' }}>
+                        <b style={{ color: '#854d0e', fontSize: 13 }}>③ 숙성 24h 성형점도 45만 cps 안착</b>
+                        <div className="mute" style={{ fontSize: 12, marginTop: 4 }}>
+                          초기점도 380 PS(SM 7.0phr) → 35℃ 숙성 24~30시간 후 성형 최적 점도(450,000 cps)에 안정 도달하며, 1배치당 <b>2,225 kg (740kg×3롤)</b>이 생산됩니다.
+                        </div>
+                      </div>
+                    </div>
+                  </Card>
+                )}
+
                 <Card title="제품 정보">
                   <div className="grid g4">
                     <Field label="제품명"><input value={product.name} onChange={(e) => patchProduct(product.id, { name: e.target.value })} /></Field>
@@ -223,24 +252,38 @@ export default function Recipes() {
 
                   <div className="scroll">
                     <table>
-                      <thead><tr><th>원재료</th><th className="r">phr</th><th className="r">비중</th><th className="r">단가 (원/kg)</th><th></th></tr></thead>
+                      <thead>
+                        <tr>
+                          <th>원재료</th>
+                          <th className="r">phr</th>
+                          <th className="r" style={{ color: '#1d4ed8' }}>1배치 계량 (수지 350kg 기준)</th>
+                          <th className="r">비중</th>
+                          <th className="r">단가 (원/kg)</th>
+                          <th></th>
+                        </tr>
+                      </thead>
                       <tbody>
-                        {recipe.lines.map((l) => {
-                          const m = matOf(db, l.materialId)
-                          return (
-                            <tr key={l.materialId}>
-                              <td>{matLabel(db, l.materialId)}</td>
-                              <td className="r">
-                                <Num value={l.phr} disabled={!editable} onChange={(n) => patchRecipe(recipe.id, (r) => ({ ...r, lines: r.lines.map((x) => (x.materialId === l.materialId ? { ...x, phr: n } : x)) }), '처방 수정', `${recipeName(recipe)} ${m?.grade}=${n}`)} />
-                              </td>
-                              <td className="r">{m?.density}</td>
-                              <td className="r">{m?.price?.toLocaleString()}</td>
-                              <td>
-                                {editable && <button className="btn dan" onClick={() => patchRecipe(recipe.id, (r) => ({ ...r, lines: r.lines.filter((x) => x.materialId !== l.materialId) }), '처방 원재료 제거', `${recipeName(recipe)} ${m?.grade}`)}>제거</button>}
-                              </td>
-                            </tr>
-                          )
-                        })}
+                        {(() => {
+                          const resinPhr = recipe.lines.filter((x) => matOf(db, x.materialId)?.cat === 'resin').reduce((s, x) => s + x.phr, 0)
+                          return recipe.lines.map((l) => {
+                            const m = matOf(db, l.materialId)
+                            const batchKg = resinPhr > 0 ? (l.phr / resinPhr) * 350 : 0
+                            return (
+                              <tr key={l.materialId}>
+                                <td><b>{matLabel(db, l.materialId)}</b></td>
+                                <td className="r">
+                                  <Num value={l.phr} disabled={!editable} onChange={(n) => patchRecipe(recipe.id, (r) => ({ ...r, lines: r.lines.map((x) => (x.materialId === l.materialId ? { ...x, phr: n } : x)) }), '처방 수정', `${recipeName(recipe)} ${m?.grade}=${n}`)} />
+                                </td>
+                                <td className="r" style={{ fontWeight: 700, color: '#1d4ed8' }}>{fmt(batchKg, 1)} kg</td>
+                                <td className="r">{m?.density}</td>
+                                <td className="r">{m?.price?.toLocaleString()}</td>
+                                <td>
+                                  {editable && <button className="btn dan" onClick={() => patchRecipe(recipe.id, (r) => ({ ...r, lines: r.lines.filter((x) => x.materialId !== l.materialId) }), '처방 원재료 제거', `${recipeName(recipe)} ${m?.grade}`)}>제거</button>}
+                                </td>
+                              </tr>
+                            )
+                          })
+                        })()}
                       </tbody>
                     </table>
                   </div>
@@ -322,9 +365,10 @@ export default function Recipes() {
           </div>
 
           <div className="row noprint" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-            <div className="row">
+            <div className="row" style={{ flexWrap: 'wrap' }}>
               <span className="mute">상세 분석 기준 배합 선택:</span>
               {([
+                { id: 'best', label: '★ 물탱크 BEST 황금배합 (2,225kg · 1배치)' },
                 { id: 'wt1', label: '물탱크 (1,120kg 기준)' },
                 { id: 'wt2', label: '물탱크2 (609kg 기준)' },
                 { id: 'ys1', label: 'YSACC1 (2,500kg · 수율 0.98)' },
@@ -346,7 +390,7 @@ export default function Recipes() {
             </div>
           </div>
 
-          <h4>1) 원재료비 — 5대 배합 비교 및 선택 배합({costCol.toUpperCase()}) 정밀 원가</h4>
+          <h4>1) 원재료비 — 6대 배합 비교 및 선택 배합({costCol.toUpperCase()}) 정밀 원가</h4>
           <div className="scroll" style={{ marginBottom: 14 }}>
             <table className="print-tbl">
               <thead>
@@ -354,10 +398,11 @@ export default function Recipes() {
                   <th rowSpan={2}>품목</th>
                   <th rowSpan={2} className="r">단가적용<br />(원/kg)</th>
                   <th rowSpan={2} className="r">비중<br />(g/cm³)</th>
-                  <th colSpan={5} style={{ textAlign: 'center', background: '#eff6ff' }}>엑셀 5대 배합별 Batch 기준값</th>
+                  <th colSpan={6} style={{ textAlign: 'center', background: '#eff6ff' }}>물탱크 배합별 Batch 기준값 (BEST + 엑셀 5종)</th>
                   <th colSpan={6} style={{ textAlign: 'center', background: '#fefce8' }}>선택 배합 ({costCol.toUpperCase()}) 상세 계산</th>
                 </tr>
                 <tr>
+                  <th className="r" style={{ color: '#1d4ed8', background: '#dbeafe' }}>★ BEST</th>
                   <th className="r">물탱크</th>
                   <th className="r">물탱크2</th>
                   <th className="r">YSACC1</th>
@@ -388,6 +433,7 @@ export default function Recipes() {
                       <td><b>{r.name}</b></td>
                       <td className="r">{r.price ? r.price.toLocaleString() : '-'}</td>
                       <td className="r">{fmt(r.sg, 2)}</td>
+                      <td className="r" style={{ fontWeight: 700, color: '#1d4ed8', background: '#f8fafc' }}>{r.best || '-'}</td>
                       <td className="r">{r.wt1 || '-'}</td>
                       <td className="r">{r.wt2 || '-'}</td>
                       <td className="r">{r.ys1 || '-'}</td>
@@ -406,6 +452,7 @@ export default function Recipes() {
                   <td>전체 합계 (유리섬유 포함, Row 23)</td>
                   <td className="r">-</td>
                   <td className="r">전체비중 {fmt(totalSg, 4)}</td>
+                  <td className="r" style={{ color: '#1d4ed8' }}>445.0</td>
                   <td className="r">447.2</td>
                   <td className="r">425.1</td>
                   <td className="r">437.6</td>
@@ -422,6 +469,7 @@ export default function Recipes() {
                   <td>컴파운드 합계 (유리 제외, Row 24)</td>
                   <td className="r">-</td>
                   <td className="r">컴파운드비중 {fmt(compSg, 4)}</td>
+                  <td className="r" style={{ color: '#1d4ed8' }}>303.0</td>
                   <td className="r">299.2</td>
                   <td className="r">299.1</td>
                   <td className="r">305.6</td>

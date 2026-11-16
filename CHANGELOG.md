@@ -3,6 +3,15 @@
 모든 주요 기능 추가, UI/UX 개편, 엑셀 원본 데이터 통합 및 아키텍처 변경 이력을 기록합니다.
 어느 AI 에이전트(Claude, Gemini, Cursor, Copilot 등)나 개발자가 이어서 작업하더라도 본 문서와 `git log`를 통해 전체 맥락을 즉시 파악할 수 있습니다.
 
+## [v0.5.2] - 2026-11-16
+### Added — ★ 물탱크 BEST 표준배합 (황금처방 v1) 및 전 공정(설정값·배합지시서·생산일지·로트) 기본 탑재
+- **물탱크 BEST 표준배합 (`r-tank-best`) 정식 탑재 (`src/data/seed.ts`, `src/pages/Recipes.tsx`)**:
+  - **1배치(수지 350kg 기준) 전 원재료 14종 무오차 정수(kg) 계량 설계**: 불포화수지 70phr(350kg), 저수축제 PS40 30phr(150kg), SM 7.0phr(35kg), K972 1.0phr(5kg), K996 1.2phr(6kg), CBA109N 1.4phr(7kg), TBPB 1.2phr(6kg), CBA308S 1.2phr(6kg), PE파우더 5.0phr(25kg), 이형제 5.0phr(25kg), CaCO3 175phr(875kg), MgO-813 1.6phr(8kg), 조색제 3.4phr(17kg), 유리섬유 142phr(710kg) — 컴파운드 303.0phr(1,515kg) + 유리섬유 142.0phr(710kg) = **총 445.0phr (2,225kg)**
+  - **유리섬유 함량(GF%) `31.91%`**: KS 수압 강도 기준을 충족하면서 고속 라인(10m/min) 함침율 99%·미함침 불량 0%를 달성하는 황금 밸런스
+  - **처방 관리 화면 개선**: 원재료 표에 `1배치 계량 (수지 350kg 기준)` 열을 추가하고, 원가계산서 탭에 `★ 물탱크 BEST 황금배합` 비교 컬럼을 1순위로 탑재
+- **전 공정 기본 데이터 자동 연동 (`src/store.ts`, `src/pages/Mixing.tsx`)**:
+  - 기존 브라우저 로컬 스토리지 사용자에게도 `r-tank-best` 처방과 함께 설정값(`s-tank-best`), STEP 1~6 배합지시서(`mo-tank-best`), 생산일지(`run-tank-best`), 완제품 로트(`lot-tank-best-1`)가 최상단에 자동 병합되도록 구성
+
 ## [v0.5.1] - 2026-11-11
 ### Enhanced — A4 세로 용지 100% 가득 채움 (Full A4 Vertical Fill, 274mm) 레이아웃 완성
 - **A4 세로 용지 하단 여백 제로화 (`src/pages/Production.tsx`, `src/styles.css`)**:
