@@ -269,6 +269,46 @@ export default function Dashboard() {
         </div>
       </Card>
 
+      {/* ★ 물탱크 BEST 표준배합 (황금처방 v1) 요약 보드 */}
+      <Card
+        title="🏆 ★ 물탱크 BEST 표준배합 (황금처방 v1) — 1배치(수지 350kg) 무오차 정수 계량 기준"
+        right={
+          <div className="row">
+            <button className="btn pri" onClick={() => { location.hash = 'recipe' }}>📋 처방·원가 상세보기</button>
+            <button className="btn" onClick={() => { location.hash = 'mix' }}>⚖️ 배합지시서 열기</button>
+            <button className="btn" onClick={() => { location.hash = 'prod' }}>🖨️ 생산일지 인쇄</button>
+          </div>
+        }
+      >
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginBottom: 10 }}>
+          {[
+            { step: 'STEP 1', name: '불포화수지 (SC-637S)', phr: '70.0 phr', kg: '350 kg' },
+            { step: 'STEP 1', name: '저수축제 (PS40)', phr: '30.0 phr', kg: '150 kg' },
+            { step: 'STEP 1', name: '희석제 (SM)', phr: '7.0 phr', kg: '35 kg' },
+            { step: 'STEP 2', name: '분리방지제 (K972)', phr: '1.0 phr', kg: '5 kg' },
+            { step: 'STEP 2', name: '분산제 (K996)', phr: '1.2 phr', kg: '6 kg' },
+            { step: 'STEP 2', name: '중합금지제 (CBA109N)', phr: '1.4 phr', kg: '7 kg' },
+            { step: 'STEP 3', name: '경화제 (TBPB)', phr: '1.2 phr', kg: '6 kg' },
+            { step: 'STEP 3', name: '초기증점제 (CBA308S)', phr: '1.2 phr', kg: '6 kg' },
+            { step: 'STEP 4', name: 'PE 파우더 (FHP05040)', phr: '5.0 phr', kg: '25 kg' },
+            { step: 'STEP 4', name: '이형제 (HI-FLOW)', phr: '5.0 phr', kg: '25 kg' },
+            { step: 'STEP 5', name: '충진제 (CaCO₃)', phr: '175.0 phr', kg: '875 kg' },
+            { step: 'STEP 6', name: '증점제 (MGO-813)', phr: '1.6 phr', kg: '8 kg' },
+            { step: 'STEP 6', name: '조색제 (GRAY 9098)', phr: '3.4 phr', kg: '17 kg' },
+            { step: '초퍼 투입', name: '유리섬유 (4800TEX)', phr: '142.0 phr', kg: '710 kg' },
+          ].map((it) => (
+            <div key={it.name} style={{ padding: '8px 10px', borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#2563eb' }}>{it.step} · {it.phr}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', margin: '2px 0' }}>{it.name}</div>
+              <div style={{ fontSize: 14, fontWeight: 900, color: '#1d4ed8' }}>{it.kg}</div>
+            </div>
+          ))}
+        </div>
+        <div className="mute" style={{ fontSize: 12.5 }}>
+          ✅ <b>컴파운드 1배치 합계:</b> <code>303.0 phr (1,515 kg)</code> &nbsp;|&nbsp; <b>유리섬유:</b> <code>142.0 phr (710 kg · GF 31.91%)</code> &nbsp;|&nbsp; <b>1배치 시트 총 생산량:</b> <code>445.0 phr (2,225 kg · 740kg×3롤)</code> &nbsp;|&nbsp; <b>초기점도:</b> <code>380 PS</code> → <b>성형점도:</b> <code>450,000 cps (35℃×24h)</code>
+        </div>
+      </Card>
+
       <div className="grid g4" style={{ marginBottom: 14 }}>
         <div className="kpi hot">
           <b>{fmt(stockKg, 0)} kg</b>
