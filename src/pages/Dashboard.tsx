@@ -133,21 +133,24 @@ export default function Dashboard() {
           targetArealKgM2: 4.6,
           targetWidthMm: 1100,
           targetThicknessMm: 3.0,
-          rolls: [1, 2, 3, 4, 5, 6].map((no) => ({
-            widthMm: 1100,
-            speed: 10,
-            db1: 1.655,
-            db2: 1.655,
-            cut1: 59.4,
-            cut2: 59.4,
-            arealKgM2: 4.6,
-            thicknessMm: 3.0,
-            impregPct: 98,
-            grossKg: 765,
-            netKg: 750,
-            finalVisc: 450000,
-            note: `${no}번 롤 정상 합격`,
-          })),
+          rolls: [1, 2, 3, 4, 5, 6].map((no) => {
+            const demoDbGap = setOut ? Number(setOut.boxGapMm.toFixed(2)) : 1.48
+            return {
+              widthMm: 1100,
+              speed: 10,
+              db1: demoDbGap,
+              db2: demoDbGap,
+              cut1: 59.4,
+              cut2: 59.4,
+              arealKgM2: 4.6,
+              thicknessMm: 3.0,
+              impregPct: 98,
+              grossKg: 765,
+              netKg: 750,
+              finalVisc: 450000,
+              note: `${no}번 롤 정상 합격`,
+            }
+          }),
           notes: '전 롤 외관·함침·점도 양호 (영업 시연 데이터)',
         },
         ...d.runs,
@@ -305,7 +308,7 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="mute" style={{ fontSize: 12.5 }}>
-          ✅ <b>컴파운드 1배치 합계:</b> <code>303.0 phr (1,515 kg)</code> &nbsp;|&nbsp; <b>유리섬유:</b> <code>142.0 phr (710 kg · GF 31.91%)</code> &nbsp;|&nbsp; <b>1배치 시트 총 생산량:</b> <code>445.0 phr (2,225 kg · 740kg×3롤)</code> &nbsp;|&nbsp; <b>초기점도:</b> <code>380 PS</code> → <b>성형점도:</b> <code>450,000 cps (35℃×24h)</code>
+          ✅ <b>컴파운드 1배치 합계:</b> <code>303.0 phr (1,515 kg)</code> &nbsp;|&nbsp; <b>유리섬유:</b> <code>142.0 phr (710 kg · GF 31.91%)</code> &nbsp;|&nbsp; <b>닥터블레이드(D/B 1·2) 높이:</b> <code>1.49 / 1.49 mm (총 갭 2.97mm · L=2.5mm 기준)</code> &nbsp;|&nbsp; <b>1배치 시트 생산량:</b> <code>445.0 phr (2,225 kg · 740kg×3롤)</code>
         </div>
       </Card>
 

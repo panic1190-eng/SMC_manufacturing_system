@@ -195,7 +195,7 @@ export default function Setting() {
 
         <Card title="2. 설비 파라미터 및 유리섬유 컷터 설정">
           <div className="grid g2">
-            <Field label="블레이드 두께 L (mm)"><Num value={m.bladeMm} onChange={(n) => setMachine({ bladeMm: n })} /></Field>
+            <Field label="블레이드 두께 L (mm)" hint="표준 2.5mm (현장 D/B 1.48~1.50mm 기준)"><Num value={m.bladeMm} onChange={(n) => setMachine({ bladeMm: n })} /></Field>
             <Field label="페이스트 점도 η (cps)"><Num value={m.viscosityCps} onChange={(n) => setMachine({ viscosityCps: n })} /></Field>
             <Field label="페이스트 높이 H (mm)"><Num value={m.pasteHeightMm} onChange={(n) => setMachine({ pasteHeightMm: n })} /></Field>
             <Field label="캐리어 필름 두께 (mm)" hint="원본 계산기 기본값 0.04mm"><Num value={carrierFilmMm} onChange={setCarrierFilmMm} /></Field>
@@ -262,9 +262,9 @@ export default function Setting() {
           <>
             <div className="grid g4">
               <div className="kpi hot"><b>{fmt(out.Qm, 3)} kg/min</b><span>★ 페이스트 토출 총량 (작업일지 연동)</span></div>
-              <div className="kpi hot"><b>{fmt(out.boxGapMm, 3)} mm</b><span>닥터박스 1 · 2 갭 (각각)</span></div>
+              <div className="kpi hot"><b>{fmt(out.boxGapMm, 2)} mm ({fmt(out.boxGapMm, 3)} mm)</b><span>★ 닥터박스 1 · 2 갭 (현장 세팅 기준)</span></div>
               <div className="kpi hot"><b>{out.cutterRpm.map((r) => (r === null ? 'OFF' : fmt(r, 1))).join(' / ')} RPM</b><span>컷터 1 / 2 회전수</span></div>
-              <div className="kpi"><b>{fmt(out.gapMm, 3)} mm</b><span>총 갭 Height (h)</span></div>
+              <div className="kpi"><b>{fmt(out.gapMm, 3)} mm</b><span>상·하 합산 총 갭 Height (h)</span></div>
             </div>
 
             <div className="grid g2" style={{ marginTop: 14 }}>

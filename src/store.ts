@@ -12,19 +12,25 @@ function load(): DB {
       const s = seedDB()
       const pIds = new Set((parsed.products ?? []).map((x: { id: string }) => x.id))
       const rIds = new Set((parsed.recipes ?? []).map((x: { id: string }) => x.id))
-      const srIds = new Set((parsed.settingRuns ?? []).map((x: { id: string }) => x.id))
       const moIds = new Set((parsed.mixOrders ?? []).map((x: { id: string }) => x.id))
-      const runIds = new Set((parsed.runs ?? []).map((x: { id: string }) => x.id))
       const lotIds = new Set((parsed.lots ?? []).map((x: { id: string }) => x.id))
+      // 기존 로컬스토리지에 구버전 블레이드 두께(6mm)가 남아있으면 실제 설비 표준(2.5mm -> D/B 1.48~1.50mm)으로 자동 보정
+      const migratedMachine =
+        parsed.machine && parsed.machine.bladeMm === 6
+          ? { ...parsed.machine, bladeMm: s.machine.bladeMm }
+          : (parsed.machine ?? s.machine)
+      const seedSrIds = new Set(s.settingRuns.map((x) => x.id))
+      const seedRunIds = new Set(s.runs.map((x) => x.id))
       return {
         ...s,
         ...parsed,
         user: parsed.user || s.user,
+        machine: migratedMachine,
         products: [...(parsed.products ?? []), ...s.products.filter((x) => !pIds.has(x.id))],
         recipes: [...s.recipes.filter((x) => !rIds.has(x.id)), ...(parsed.recipes ?? [])],
-        settingRuns: [...s.settingRuns.filter((x) => !srIds.has(x.id)), ...(parsed.settingRuns ?? [])],
+        settingRuns: [...s.settingRuns, ...(parsed.settingRuns ?? []).filter((x: { id: string }) => !seedSrIds.has(x.id))],
         mixOrders: [...s.mixOrders.filter((x) => !moIds.has(x.id)), ...(parsed.mixOrders ?? [])],
-        runs: [...s.runs.filter((x) => !runIds.has(x.id)), ...(parsed.runs ?? [])],
+        runs: [...s.runs, ...(parsed.runs ?? []).filter((x: { id: string }) => !seedRunIds.has(x.id))],
         lots: [...s.lots.filter((x) => !lotIds.has(x.id)), ...(parsed.lots ?? [])],
         settings: { ...s.settings, ...(parsed.settings ?? {}) },
       }

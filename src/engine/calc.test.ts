@@ -41,6 +41,20 @@ describe('엑셀 사례 B: Doctor Blade 계산기 40%-T1', () => {
   it('컷터 RPM 42.719', () => expect(o.cutterRpm[0]).toBeCloseTo(42.7193, 3))
 })
 
+describe('현장 실측 기준 (블레이드 두께 L=2.5mm 적용 시 물탱크 D/B 갭 1.48~1.49mm 검증)', () => {
+  it('물탱크 (GF 33%, L=2.5mm) 박스당 갭 1.481mm (약 1.48mm)', () => {
+    const o = computeSetting({ ...caseA, bladeMm: 2.5 })!
+    expect(o.boxGapMm).toBeCloseTo(1.4814, 3)
+  })
+  it('★ 물탱크 BEST 황금배합 (GF 31.91%, L=2.5mm) 박스당 갭 1.486mm (반올림 1.49mm)', () => {
+    const best = SEED_RECIPES[0]
+    const sg = pasteSG(best.lines, SEED_MATERIALS)
+    const o = computeSetting({ ...caseA, gf: 142 / 445, pasteSG: sg, bladeMm: 2.5 })!
+    expect(o.boxGapMm).toBeCloseTo(1.4862, 3)
+    expect(Number(o.boxGapMm.toFixed(2))).toBe(1.49)
+  })
+})
+
 describe('방어', () => {
   it('점도 0이면 계산 거부', () => {
     expect(computeSetting({ ...caseA, viscosityCps: 0 })).toBeNull()

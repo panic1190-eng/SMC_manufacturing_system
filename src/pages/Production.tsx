@@ -177,7 +177,7 @@ function buildDemoScanData(db: DB, run: ProductionRun): ScannedRunData {
   const st = db.settingRuns.find((s) => s.id === run.settingRunId)
   const w = st?.input.widthMm ?? (run.targetWidthMm || 1100)
   const spd = st?.input.speed ?? 10
-  const dbGap = st ? Number(st.output.boxGapMm.toFixed(2)) : 1.65
+  const dbGap = st ? Number(st.output.boxGapMm.toFixed(2)) : 1.50
   const cutRpm = st ? Number((st.output.cutterRpm[0] ?? 59.4).toFixed(1)) : 59.4
   const targetAreal = run.targetArealKgM2 || 4.6
 

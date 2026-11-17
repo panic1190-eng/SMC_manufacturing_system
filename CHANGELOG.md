@@ -3,6 +3,14 @@
 모든 주요 기능 추가, UI/UX 개편, 엑셀 원본 데이터 통합 및 아키텍처 변경 이력을 기록합니다.
 어느 AI 에이전트(Claude, Gemini, Cursor, Copilot 등)나 개발자가 이어서 작업하더라도 본 문서와 `git log`를 통해 전체 맥락을 즉시 파악할 수 있습니다.
 
+## [v0.5.3] - 2026-11-17
+### Fixed — 현장 실측 기준 닥터블레이드(D/B 1, 2) 높이 정밀 보정 (1.48 ~ 1.49 mm)
+- **설비 블레이드 두께(`bladeMm`) 기본값 현장 표준(`2.5 mm`) 반영 (`src/data/seed.ts`, `src/store.ts`)**:
+  - 기존 기본값 `6 mm`로 인해 닥터박스 1·2 갭이 `1.66 ~ 1.67 mm`로 현장보다 약 `+0.18 mm` 높게 산출되던 문제를 해결
+  - 원본 계산기(`.xlsm`) 칼날 유효 랜드 두께 `L = 2.5 mm`를 기본 적용하여 물탱크 처방 기준 **`1.481 mm` (약 `1.48 mm`)**, ★ 물탱크 BEST 황금배합 기준 **`1.486 mm` (반올림 `1.49 mm`)**가 산출되도록 보정하여 현장 작업일지(`1.45 ~ 1.50 mm`)와 완벽히 일치
+  - 기존 브라우저 `localStorage`(`smc-db-v1`)에 구버전 `bladeMm: 6`이 저장된 경우 자동으로 `2.5 mm` 및 최신 설정값/생산일지로 마이그레이션되도록 `src/store.ts` 보강
+- **전 공정 화면(대시보드 · 설정값 계산기 · 생산일지 · 양식함) 동기화 및 단위 테스트 추가 (`src/pages/Setting.tsx`, `src/pages/Dashboard.tsx`, `src/pages/Production.tsx`, `src/pages/Forms.tsx`, `src/engine/calc.test.ts`)**
+
 ## [v0.5.2] - 2026-11-16
 ### Added — ★ 물탱크 BEST 표준배합 (황금처방 v1) 및 전 공정(설정값·배합지시서·생산일지·로트) 기본 탑재
 - **물탱크 BEST 표준배합 (`r-tank-best`) 정식 탑재 (`src/data/seed.ts`, `src/pages/Recipes.tsx`)**:

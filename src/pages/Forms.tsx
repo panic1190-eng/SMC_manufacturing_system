@@ -196,9 +196,9 @@ export default function Forms() {
           <table className="print-tbl">
             <thead>
               <tr style={{ background: '#ecfdf5' }}>
-                <th colSpan={3}>↓ 권장값 (설정값 계산 시트 연동)</th>
-                <th className="r">1.655</th>
-                <th className="r">1.655</th>
+                <th colSpan={3}>↓ 권장값 (설정값 계산 시트 연동 · L=2.5mm 현장 기준)</th>
+                <th className="r">1.48 (1.5)</th>
+                <th className="r">1.48 (1.5)</th>
                 <th className="r">59.4</th>
                 <th className="r">59.4</th>
                 <th className="r">4.60</th>

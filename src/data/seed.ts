@@ -66,7 +66,7 @@ export const SEED_RECIPES: Recipe[] = [
 ]
 
 export const SEED_MACHINE: MachineProfile = {
-  bladeMm: 6,
+  bladeMm: 2.5,
   viscosityCps: 10000,
   pasteHeightMm: 50,
   tex: 4800,
