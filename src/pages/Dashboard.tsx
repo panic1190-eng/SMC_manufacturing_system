@@ -1,11 +1,14 @@
 import { Badge, Card, Notice } from '../ui'
-import { update, uid, useDB } from '../store'
+import { updateMaster, uid, useDB } from '../store'
 import { fmt, lotState, recipeName, statusLabel } from '../util'
 import { computeSetting, glassFraction, pasteSG, recipeCostPerKg } from '../engine/calc'
 import { APP_VERSION } from '../App'
+import { getMixSheetUrl, openLoginModal, useCloud } from '../cloud'
 
 export default function Dashboard() {
   const db = useDB()
+  const cloud = useCloud()
+  const isAdmin = cloud.isAdmin
   const stock = db.lots.filter((l) => !l.released)
   const states = stock.map((l) => ({ l, s: lotState(l, db.settings) }))
   const ready = states.filter((x) => x.s.state === '사용가능')
@@ -23,6 +26,10 @@ export default function Dashboard() {
   const openMix = db.mixOrders.filter((m) => m.status !== 'done')
 
   const loadSalesDemo = () => {
+    if (!isAdmin) {
+      openLoginModal('login')
+      return
+    }
     const r = db.recipes.find((x) => x.family === '물탱크') ?? db.recipes[0]
     if (!r) return
     const p = db.products.find((x) => x.id === r.productId) ?? db.products[0]
@@ -59,7 +66,7 @@ export default function Dashboard() {
       actualUse[l.materialId] = l.materialId === 'glass' ? 1435.84 : Number(((l.phr / 70) * 350 * 2).toFixed(2))
     })
 
-    update((d) => ({
+    updateMaster((d) => ({
       ...d,
       user: d.user || '김기술 수석',
       recipes: d.recipes.map((rec) =>
@@ -233,11 +240,53 @@ export default function Dashboard() {
           <button className="btn" style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.25)' }} onClick={() => { location.hash = 'forms' }}>
             📋 작업일지·관리양식함
           </button>
-          <button className="btn pri" onClick={loadSalesDemo}>
-            🚀 영업 시연용 샘플 데이터 원클릭 생성
-          </button>
+          {isAdmin ? (
+            <button className="btn pri" onClick={loadSalesDemo}>
+              🚀 영업 시연용 샘플 데이터 원클릭 생성
+            </button>
+          ) : (
+            <button className="btn pri" onClick={() => openLoginModal(cloud.configured ? 'login' : 'config')}>
+              🛡️ 관리자 로그인 (수정·지시서 업로드)
+            </button>
+          )}
         </div>
       </div>
+
+      {cloud.mixSheets.length > 0 && (
+        <Card
+          title={`📌 온라인 최신 배합지시서 파일 (${cloud.mixSheets.length}건)`}
+          right={<button className="btn pri" onClick={() => { location.hash = 'mix' }}>배합지시서 파일함 열기 →</button>}
+        >
+          <div className="grid g3">
+            {cloud.mixSheets.slice(0, 3).map((s) => (
+              <a
+                key={s.id}
+                href={getMixSheetUrl(s.storage_path)}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'block',
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  border: s.is_pinned ? '1.5px solid #f59e0b' : '1px solid var(--line)',
+                  background: s.is_pinned ? '#fffbeb' : '#f8fafc',
+                  textDecoration: 'none',
+                  color: 'inherit',
+                }}
+              >
+                <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: '#1d4ed8' }}>{s.work_date || '최신 지시서'}</span>
+                  {s.is_pinned && <Badge kind="warn">📌 고정</Badge>}
+                </div>
+                <div style={{ fontWeight: 800, fontSize: 13.5, color: '#0f172a' }}>{s.title}</div>
+                <div className="mute" style={{ fontSize: 12, marginTop: 2 }}>
+                  {s.recipe_name ? `${s.recipe_name} · ` : ''}{s.file_name}
+                </div>
+              </a>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* 5-Step Manufacturing Flow Quick Launcher */}
       <Card title="SMC 스마트 공정 워크플로우 (클릭 시 해당 공정으로 즉시 이동)">
@@ -389,18 +438,22 @@ export default function Dashboard() {
           <Card
             title="설비 예방보전(PM) 및 커터 날 교체 주기 모니터"
             right={
-              <button
-                className="btn"
-                disabled={totalKg === 0}
-                onClick={() =>
-                  update(
-                    (d) => ({ ...d, settings: { ...d.settings, bladeBaseKg: totalKg } }),
-                    { action: '커터 날 교체 기록', detail: `누적 ${fmt(totalKg / 1000, 1)}톤 시점` },
-                  )
-                }
-              >
-                교체 완료 기록
-              </button>
+              isAdmin ? (
+                <button
+                  className="btn"
+                  disabled={totalKg === 0}
+                  onClick={() =>
+                    updateMaster(
+                      (d) => ({ ...d, settings: { ...d.settings, bladeBaseKg: totalKg } }),
+                      { action: '커터 날 교체 기록', detail: `누적 ${fmt(totalKg / 1000, 1)}톤 시점` },
+                    )
+                  }
+                >
+                  교체 완료 기록
+                </button>
+              ) : (
+                <Badge kind="mute">관리자 기록</Badge>
+              )
             }
           >
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>

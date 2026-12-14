@@ -114,6 +114,53 @@ export interface MixOrder {
   worker: string
   status: 'issued' | 'mixing' | 'done'
   note: string
+  /** 온라인 게시 메타데이터 (관리자 발행·수정 이력) */
+  title?: string
+  publishedAt?: string
+  publishedBy?: string
+  updatedAt?: string
+}
+
+/** 온라인 클라우드(Supabase) 배합지시서 파일함 항목 */
+export interface CloudMixSheet {
+  id: string
+  title: string
+  mix_no: string
+  recipe_name: string
+  work_date: string
+  batches: number
+  note: string
+  file_name: string
+  file_type: string
+  file_size: number
+  storage_path: string
+  is_pinned: boolean
+  uploaded_by: string
+  uploaded_at: string
+}
+
+/** 작업자 현장 배합 실행 기록 (관리자 지시 원본과 분리 저장) */
+export interface MixFieldExec {
+  mixOrderId: string
+  lines: Record<string, { actualKg?: number; signedBy?: string; signedAt?: string }>
+  maxTempC?: number
+  maxRpm?: number
+  initViscPs?: number
+  initViscTempC?: number
+  worker?: string
+  status?: 'issued' | 'mixing' | 'done'
+  note?: string
+  updatedAt: string
+}
+
+export type FieldRecordType = 'mix_exec' | 'prod_run' | 'sheet_lot'
+
+export interface CloudFieldRecord {
+  id: string
+  record_type: FieldRecordType
+  payload: unknown
+  worker: string
+  updated_at: string
 }
 
 export interface Roll {

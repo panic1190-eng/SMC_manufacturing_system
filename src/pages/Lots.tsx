@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Badge, Card, Notice } from '../ui'
-import { update, useDB } from '../store'
+import { updateField, useDB } from '../store'
 import { addMonths, dateOnly, fmt, lotState } from '../util'
 import type { SheetLot } from '../types'
 
@@ -14,9 +14,11 @@ export default function Lots() {
   const printLot = db.lots.find((l) => l.id === printId)
 
   const release = (l: SheetLot, reason: string) =>
-    update((d) => ({ ...d, lots: d.lots.map((x) => (x.id === l.id ? { ...x, released: true, note: reason ? `FIFO 예외: ${reason}` : x.note } : x)) }), {
-      action: '출고 처리', detail: `${l.lotNo}${reason ? ` (FIFO 예외: ${reason})` : ''}`,
-    })
+    updateField(
+      (d) => ({ ...d, lots: d.lots.map((x) => (x.id === l.id ? { ...x, released: true, note: reason ? `FIFO 예외: ${reason}` : x.note } : x)) }),
+      { id: `lot:${l.id}`, recordType: 'sheet_lot', getPayload: (d) => d.lots.find((x) => x.id === l.id) },
+      { action: '출고 처리', detail: `${l.lotNo}${reason ? ` (FIFO 예외: ${reason})` : ''}` },
+    )
 
   const Label = ({ l }: { l: SheetLot }) => (
     <div className="label">

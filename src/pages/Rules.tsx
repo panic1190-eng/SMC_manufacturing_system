@@ -1,11 +1,31 @@
 import { useRef } from 'react'
-import { Card, Field, Notice, Num } from '../ui'
-import { exportJSON, importJSON, resetDB, update, useDB } from '../store'
+import { Badge, Card, Field, Notice, Num } from '../ui'
+import { exportJSON, importJSON, resetDB, update, updateMaster, useDB } from '../store'
 import { download } from '../util'
 import type { Settings } from '../types'
 import { APP_VERSION } from '../App'
+import {
+  openLoginModal,
+  publishMasterToCloud,
+  pullFromCloud,
+  signOutAdmin,
+  useCloud,
+} from '../cloud'
+import { AdminGuardBanner } from '../components/AdminModal'
 
-const ROWS: { key: keyof Settings; label: string; unit: string; src: string }[] = [
+type NumericSettingKey =
+  | 'storageTempMaxC'
+  | 'fillerTempMaxC'
+  | 'mixRpmMax'
+  | 'arealTolKg'
+  | 'widthTolMm'
+  | 'thicknessTolMm'
+  | 'matureMinH'
+  | 'matureMaxH'
+  | 'shelfMonths'
+  | 'cutterBladeChangeTon'
+
+const ROWS: { key: NumericSettingKey; label: string; unit: string; src: string }[] = [
   { key: 'storageTempMaxC', label: '시트 보관 온도 상한', unit: '℃', src: '시트 관리 수칙(40℃)과 시트관리가이드(30℃)가 상충 — 결정 필요' },
   { key: 'fillerTempMaxC', label: '충진제 투입 중 온도 상한', unit: '℃', src: '공정 표준서 STEP 5' },
   { key: 'mixRpmMax', label: '교반 최대 RPM', unit: 'RPM', src: '공정 표준서' },
@@ -58,18 +78,110 @@ export function fileToLogoDataUrl(file: File, maxW = 360, maxH = 140): Promise<s
 
 export default function Rules() {
   const db = useDB()
+  const cloud = useCloud()
+  const isAdmin = cloud.isAdmin
   const file = useRef<HTMLInputElement>(null)
   const logoFile = useRef<HTMLInputElement>(null)
 
-  const set = (k: keyof Settings, v: number | string) =>
-    update((d) => ({ ...d, settings: { ...d.settings, [k]: v } }), { action: '기준값 변경', detail: `${k}=${k === 'companyLogo' ? '(로고 이미지)' : k === 'ocrApiKey' ? '***' : v}` })
+  const patchMasterSettings = (p: Partial<Settings>, detail: string) => {
+    if (!isAdmin) return
+    updateMaster(
+      (d) => ({ ...d, settings: { ...d.settings, ...p } }),
+      { action: '기준값 변경', detail },
+    )
+  }
+
+  // OCR API 키는 기기 로컬 전용 설정 (클라우드에 업로드하지 않음)
+  const patchLocalOcr = (p: Partial<Pick<Settings, 'ocrProvider' | 'ocrApiKey'>>) =>
+    update((d) => ({ ...d, settings: { ...d.settings, ...p } }))
 
   return (
     <>
+      <AdminGuardBanner message="회사 로고·공정 관리 기준값·백업 복원·데이터 초기화는 관리자 전용입니다." />
+
+      <Card
+        title="☁️ 온라인 클라우드 동기화 · 관리자 보안 설정 (Supabase)"
+        right={
+          <div className="row">
+            {cloud.configured ? (
+              <Badge kind={cloud.syncStatus === 'error' ? 'bad' : 'ok'}>
+                {cloud.fromEnv ? '전사 환경변수 연동됨' : '수동 클라우드 연결됨'}
+              </Badge>
+            ) : (
+              <Badge kind="warn">클라우드 미연결 (로컬 모드)</Badge>
+            )}
+            {isAdmin ? (
+              <Badge kind="ok">🛡️ 관리자 ({cloud.session?.displayName})</Badge>
+            ) : (
+              <Badge kind="mute">🔒 작업자 모드</Badge>
+            )}
+          </div>
+        }
+      >
+        <div className="grid g4" style={{ marginBottom: 12 }}>
+          <div className="kpi">
+            <b>{cloud.configured ? `Rev.${cloud.revision}` : '미연결'}</b>
+            <span>온라인 마스터 버전</span>
+          </div>
+          <div className="kpi">
+            <b>{cloud.mixSheets.length} 건</b>
+            <span>온라인 배합지시서 파일</span>
+          </div>
+          <div className="kpi">
+            <b>{cloud.lastPublishedBy || '-'}</b>
+            <span>최종 온라인 게시자</span>
+          </div>
+          <div className="kpi">
+            <b style={{ fontSize: 14 }}>{cloud.lastSyncedAt ? cloud.lastSyncedAt.slice(5, 19).replace('T', ' ') : '-'}</b>
+            <span>최근 클라우드 동기화 시각</span>
+          </div>
+        </div>
+
+        {cloud.error && <Notice kind="bad">{cloud.error}</Notice>}
+        {cloud.notice && !cloud.error && <Notice kind="info">{cloud.notice}</Notice>}
+
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          {!isAdmin ? (
+            <button className="btn pri" onClick={() => openLoginModal(cloud.configured ? 'login' : 'config')}>
+              🛡️ 관리자 로그인
+            </button>
+          ) : (
+            <>
+              <button
+                className="btn pri"
+                disabled={!cloud.configured || cloud.syncStatus === 'syncing'}
+                onClick={() => void publishMasterToCloud('설정 화면에서 수동 게시')}
+              >
+                ☁️ 현재 마스터 데이터 온라인 게시
+              </button>
+              <button className="btn dan" onClick={() => void signOutAdmin()}>
+                관리자 로그아웃
+              </button>
+            </>
+          )}
+          <button className="btn" onClick={() => openLoginModal('config')}>
+            ⚙️ Supabase 서버 연결 설정
+          </button>
+          {cloud.configured && (
+            <button className="btn" disabled={cloud.syncStatus === 'syncing'} onClick={() => void pullFromCloud()}>
+              🔄 클라우드에서 최신 불러오기
+            </button>
+          )}
+        </div>
+        <p className="mute" style={{ margin: '10px 0 0', fontSize: 12.5 }}>
+          ※ 보안 구조: Supabase <b>Row Level Security(RLS)</b> 및 <code>smc_admins</code> 화이트리스트를 통해 서버 단에서 관리자 외 모든 수정·배합지시서 업로드를 원천 차단합니다. (구축 방법: 프로젝트 내 <code>SUPABASE_SETUP.md</code> 및 <code>supabase/schema.sql</code> 참고)
+        </p>
+      </Card>
+
       <div className="grid g2">
-        <Card title="회사 브랜드 · 로고 설정">
+        <Card title="회사 브랜드 · 로고 설정" right={!isAdmin && <Badge kind="mute">🔒 관리자 전용</Badge>}>
           <div className="logo-setting-box">
-            <div className="logo-preview" onClick={() => logoFile.current?.click()} title="클릭하여 로고 이미지 업로드">
+            <div
+              className="logo-preview"
+              onClick={() => isAdmin && logoFile.current?.click()}
+              style={{ cursor: isAdmin ? 'pointer' : 'not-allowed', opacity: isAdmin ? 1 : 0.75 }}
+              title={isAdmin ? '클릭하여 로고 이미지 업로드' : '관리자 로그인 후 변경할 수 있습니다'}
+            >
               {db.settings.companyLogo ? (
                 <img src={db.settings.companyLogo} alt="회사 로고" />
               ) : (
@@ -83,16 +195,17 @@ export default function Rules() {
               <Field label="회사명 / 시스템 타이틀" hint="좌측 메뉴 상단 및 인쇄 양식(배합지시서·생산일지·공정표준서·라벨)에 표시됩니다.">
                 <input
                   value={db.settings.companyName}
+                  disabled={!isAdmin}
                   placeholder="예: 하영비나 (HYVINA) / YSACC"
-                  onChange={(e) => set('companyName', e.target.value)}
+                  onChange={(e) => patchMasterSettings({ companyName: e.target.value }, `companyName=${e.target.value}`)}
                 />
               </Field>
               <div className="row" style={{ marginTop: 10 }}>
-                <button className="btn pri" onClick={() => logoFile.current?.click()}>
+                <button className="btn pri" disabled={!isAdmin} onClick={() => logoFile.current?.click()}>
                   로고 이미지 등록/변경
                 </button>
-                {db.settings.companyLogo && (
-                  <button className="btn dan" onClick={() => set('companyLogo', '')}>
+                {db.settings.companyLogo && isAdmin && (
+                  <button className="btn dan" onClick={() => patchMasterSettings({ companyLogo: '' }, 'companyLogo=(삭제)')}>
                     로고 삭제
                   </button>
                 )}
@@ -103,10 +216,10 @@ export default function Rules() {
                   hidden
                   onChange={async (e) => {
                     const f = e.target.files?.[0]
-                    if (!f) return
+                    if (!f || !isAdmin) return
                     try {
                       const url = await fileToLogoDataUrl(f)
-                      set('companyLogo', url)
+                      patchMasterSettings({ companyLogo: url }, 'companyLogo=(로고 이미지)')
                     } catch (err) {
                       alert((err as Error).message)
                     }
@@ -118,34 +231,34 @@ export default function Rules() {
           </div>
         </Card>
 
-        <Card title="생산일지 사진 스캔 (Vision AI OCR) 설정">
+        <Card title="생산일지 사진 스캔 (Vision AI OCR) 설정 (기기 로컬)">
           <div className="grid g2">
             <Field label="AI 인식 엔진">
               <select
                 value={db.settings.ocrProvider || 'gemini'}
-                onChange={(e) => set('ocrProvider', e.target.value as 'gemini' | 'openai')}
+                onChange={(e) => patchLocalOcr({ ocrProvider: e.target.value as 'gemini' | 'openai' })}
               >
                 <option value="gemini">Google Gemini Vision (권장 · gemini-2.5-flash)</option>
                 <option value="openai">OpenAI Vision (gpt-4o-mini)</option>
               </select>
             </Field>
-            <Field label="API Key (선택)" hint="키를 입력하면 촬영한 수기 일지 사진에서 숫자를 자동 추출합니다.">
+            <Field label="API Key (선택 · 현재 기기에만 저장)" hint="키를 입력하면 촬영한 수기 일지 사진에서 숫자를 자동 추출합니다.">
               <input
                 type="password"
                 placeholder="AIza... 또는 sk-..."
                 value={db.settings.ocrApiKey || ''}
-                onChange={(e) => set('ocrApiKey', e.target.value.trim())}
+                onChange={(e) => patchLocalOcr({ ocrApiKey: e.target.value.trim() })}
               />
             </Field>
           </div>
           <p className="mute" style={{ margin: '10px 0 0', fontSize: 12.5 }}>
-            ※ 생산일지 화면의 <b>「사진 찍어 스캔 입력」</b>에서도 바로 설정할 수 있으며, API 키 없이도 <b>사진 확대 대조 입력</b> 및 <b>샘플 스캔 시연</b>을 사용할 수 있습니다.
+            ※ API Key는 보안을 위해 클라우드로 업로드되지 않으며 현재 브라우저에만 보관됩니다.
           </p>
         </Card>
       </div>
 
-      <Card title="관리 기준값">
-        <Notice kind="info">여기 값이 배합·일지·로트·공정표준서 화면의 경고와 판정에 그대로 쓰입니다. 변경은 감사 이력에 남습니다.</Notice>
+      <Card title="관리 기준값" right={!isAdmin && <Badge kind="mute">🔒 관리자 전용</Badge>}>
+        <Notice kind="info">여기 값이 배합·일지·로트·공정표준서 화면의 경고와 판정에 그대로 쓰입니다. 관리자 변경 시 온라인에 자동 반영되며 감사 이력에 남습니다.</Notice>
         <div className="scroll">
           <table>
             <thead><tr><th>항목</th><th className="r">값</th><th>단위</th><th>근거</th></tr></thead>
@@ -153,13 +266,20 @@ export default function Rules() {
               {ROWS.map((r) => (
                 <tr key={r.key}>
                   <td><b>{r.label}</b></td>
-                  <td className="r"><Num value={db.settings[r.key] as number} onChange={(n) => set(r.key, n)} /></td>
+                  <td className="r"><Num value={db.settings[r.key]} disabled={!isAdmin} onChange={(n) => patchMasterSettings({ [r.key]: n }, `${r.key}=${n}`)} /></td>
                   <td>{r.unit}</td><td className="mute">{r.src}</td>
                 </tr>
               ))}
               <tr>
                 <td><b>LOT 접두 코드(현장)</b></td>
-                <td className="r"><input style={{ width: 90, textAlign: 'right', fontWeight: 700 }} value={db.settings.siteCode} onChange={(e) => set('siteCode', e.target.value.toUpperCase())} /></td>
+                <td className="r">
+                  <input
+                    style={{ width: 90, textAlign: 'right', fontWeight: 700 }}
+                    disabled={!isAdmin}
+                    value={db.settings.siteCode}
+                    onChange={(e) => patchMasterSettings({ siteCode: e.target.value.toUpperCase() }, `siteCode=${e.target.value.toUpperCase()}`)}
+                  />
+                </td>
                 <td></td><td className="mute">예: HYVN → HYVN261015-01</td>
               </tr>
             </tbody>
@@ -193,16 +313,23 @@ export default function Rules() {
       <Card title="데이터 백업·복원">
         <div className="row">
           <button className="btn pri" onClick={() => download(`smc-backup-${new Date().toISOString().slice(0, 10)}.json`, exportJSON())}>백업 파일 내려받기</button>
-          <button className="btn" onClick={() => file.current?.click()}>백업 파일로 복원</button>
+          <button className="btn" disabled={!isAdmin} title={!isAdmin ? '관리자만 복원할 수 있습니다' : ''} onClick={() => file.current?.click()}>백업 파일로 복원 (관리자)</button>
           <input ref={file} type="file" accept="application/json" hidden onChange={async (e) => {
             const f = e.target.files?.[0]
-            if (!f) return
+            if (!f || !isAdmin) return
             try { importJSON(await f.text()) } catch (err) { alert((err as Error).message) }
             e.target.value = ''
           }} />
-          <button className="btn dan" onClick={() => { if (confirm('모든 데이터를 초기 상태로 되돌립니다. 계속할까요?')) resetDB() }}>초기화</button>
+          <button
+            className="btn dan"
+            disabled={!isAdmin}
+            title={!isAdmin ? '관리자만 초기화할 수 있습니다' : ''}
+            onClick={() => { if (isAdmin && confirm('모든 데이터를 초기 상태로 되돌립니다. 계속할까요?')) resetDB() }}
+          >
+            초기화 (관리자)
+          </button>
         </div>
-        <p className="mute">이 프로그램은 현재 이 브라우저에 데이터를 저장합니다(회사 로고 포함). 정기적으로 백업 파일을 내려받아 보관하세요.</p>
+        <p className="mute">클라우드 연결 시 마스터 데이터는 Supabase에 온라인 저장되며, 오프라인 대비를 위해 JSON 백업도 내려받을 수 있습니다.</p>
       </Card>
 
       <Card title="감사 이력 (최근 100건)">
@@ -221,4 +348,3 @@ export default function Rules() {
     </>
   )
 }
-

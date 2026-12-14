@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { update, useDB } from './store'
+import { update, updateMaster, useDB } from './store'
 import { ENGINE_VERSION } from './engine/calc'
 import { translateText, useDomTranslator, useLang } from './i18n'
+import { initCloudSync, openLoginModal, pullFromCloud, signOutAdmin, useCloud } from './cloud'
+import AdminModal from './components/AdminModal'
 
-export const APP_VERSION = 'v0.5.3'
+export const APP_VERSION = 'v0.6.0'
 import Dashboard from './pages/Dashboard'
 import Materials from './pages/Materials'
 import Recipes from './pages/Recipes'
@@ -193,10 +195,15 @@ const GROUP_LABELS: Record<PageItem['group'], string> = {
 
 export default function App() {
   const db = useDB()
+  const cloud = useCloud()
+  const isAdmin = cloud.isAdmin
   const [lang, setLang] = useLang()
   const appRef = useRef<HTMLDivElement>(null)
   const logoInputRef = useRef<HTMLInputElement>(null)
   const [page, setPage] = useState<string>(() => location.hash.slice(1) || 'dash')
+  useEffect(() => {
+    initCloudSync()
+  }, [])
   useEffect(() => {
     const onHash = () => {
       const h = location.hash.slice(1)
@@ -223,9 +230,9 @@ export default function App() {
       <nav className="side">
         <div
           className="brand"
-          onClick={() => logoInputRef.current?.click()}
-          title={tx('클릭하여 회사 로고 이미지를 등록하거나 변경합니다')}
-          style={{ cursor: 'pointer' }}
+          onClick={() => isAdmin && logoInputRef.current?.click()}
+          title={tx(isAdmin ? '클릭하여 회사 로고 이미지를 등록하거나 변경합니다' : '회사 로고 변경은 관리자 로그인 후 가능합니다')}
+          style={{ cursor: isAdmin ? 'pointer' : 'default' }}
         >
           {db.settings.companyLogo ? (
             <img src={db.settings.companyLogo} alt="Logo" className="brand-logo-img" />
@@ -237,7 +244,11 @@ export default function App() {
               <span>{tx(db.settings.companyName || 'SMC 기술·생산관리')}</span>
               <span style={{ fontSize: 10, background: '#1e40af', color: '#93c5fd', border: '1px solid #3b82f6', padding: '1px 5px', borderRadius: 4, fontWeight: 800 }}>{APP_VERSION}</span>
             </h1>
-            <span>{tx(db.settings.companyLogo ? '로고 클릭 시 변경' : '+ 클릭하여 회사 로고 등록')}</span>
+            <span>
+              {isAdmin
+                ? tx(db.settings.companyLogo ? '로고 클릭 시 변경' : '+ 클릭하여 회사 로고 등록')
+                : tx(cloud.configured ? '클라우드 실시간 연동' : '작업자 열람 모드')}
+            </span>
           </div>
           <input
             ref={logoInputRef}
@@ -246,10 +257,10 @@ export default function App() {
             hidden
             onChange={async (e) => {
               const f = e.target.files?.[0]
-              if (!f) return
+              if (!f || !isAdmin) return
               try {
                 const url = await fileToLogoDataUrl(f)
-                update((d) => ({ ...d, settings: { ...d.settings, companyLogo: url } }), { action: '회사 로고 등록', detail: f.name })
+                updateMaster((d) => ({ ...d, settings: { ...d.settings, companyLogo: url } }), { action: '회사 로고 등록', detail: f.name })
               } catch (err) {
                 alert((err as Error).message)
               }
@@ -279,8 +290,14 @@ export default function App() {
 
         <div className="side-foot">
           <div className="side-foot-row">
-            <span className="status-dot ok" />
-            <span> {tx('로컬 DB 자동 저장 중')}</span>
+            <span className={`status-dot ${cloud.syncStatus === 'error' ? 'bad' : cloud.configured ? 'ok' : 'warn'}`} />
+            <span>
+              {cloud.configured
+                ? isAdmin
+                  ? tx(`관리자 온라인 연동 (Rev.${cloud.revision})`)
+                  : tx(`클라우드 연동 중 (Rev.${cloud.revision})`)
+                : tx('로컬 모드 (클라우드 미연결)')}
+            </span>
           </div>
           <div className="side-foot-meta">
             <span>{db.settings.siteCode} SITE</span>
@@ -339,6 +356,44 @@ export default function App() {
                 🇺🇸 English
               </button>
             </div>
+            {cloud.configured && (
+              <button
+                className="cloud-sync-pill"
+                disabled={cloud.syncStatus === 'syncing'}
+                title={cloud.lastSyncedAt ? `최근 동기화: ${cloud.lastSyncedAt.slice(0, 19).replace('T', ' ')}` : '클라우드에서 최신 데이터 불러오기'}
+                onClick={() => void pullFromCloud()}
+              >
+                <span className={`cloud-dot ${cloud.syncStatus}`} />
+                <span>
+                  {cloud.pendingPublish
+                    ? '게시 대기...'
+                    : cloud.syncStatus === 'syncing'
+                      ? '동기화 중...'
+                      : cloud.syncStatus === 'error'
+                        ? '동기화 오류'
+                        : '클라우드 최신'}
+                </span>
+              </button>
+            )}
+            {isAdmin ? (
+              <div className="admin-pill active">
+                <button className="admin-pill-main" onClick={() => openLoginModal('login')} title="관리자 정보 및 온라인 게시 관리">
+                  <span>🛡️ 관리자</span>
+                  <b>{cloud.session?.displayName}</b>
+                </button>
+                <button className="admin-pill-out" onClick={() => void signOutAdmin()} title="관리자 로그아웃">
+                  로그아웃
+                </button>
+              </div>
+            ) : (
+              <button
+                className="admin-pill"
+                onClick={() => openLoginModal(cloud.configured ? 'login' : 'config')}
+                title="관리자 계정으로 로그인하여 수정 및 배합지시서를 업로드합니다"
+              >
+                🔒 {tx('관리자 로그인')}
+              </button>
+            )}
             <div className={`user-pill ${hasUser ? 'active' : 'empty'}`}>
               <span className="user-dot" />
               <span className="user-lbl">{tx('작업자')}</span>
@@ -355,6 +410,7 @@ export default function App() {
           <C />
         </div>
       </main>
+      <AdminModal />
     </div>
   )
 }

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Badge, Card, Field, Notice, Num } from '../ui'
-import { update, uid, useDB } from '../store'
+import { updateMaster, uid, useDB } from '../store'
 import { fmt, matLabel, matOf, recipeName, statusLabel } from '../util'
 import { glassFraction, pasteSG, recipeCostPerKg } from '../engine/calc'
 import type { DB, Product, Recipe } from '../types'
+import { useIsAdmin } from '../cloud'
+import { AdminGuardBanner } from '../components/AdminModal'
 
 function summary(db: DB, r: Recipe) {
   const total = r.lines.reduce((s, l) => s + l.phr, 0)
@@ -47,6 +49,7 @@ const EXCEL_COST_ROWS: CostRow[] = [
 
 export default function Recipes() {
   const db = useDB()
+  const isAdmin = useIsAdmin()
   const [subTab, setSubTab] = useState<'manage' | 'costSheet'>('manage')
   const [sel, setSel] = useState<string>(() => db.recipes.find((r) => r.id === 'r-tank-best')?.id ?? db.recipes[0]?.id ?? '')
   const [reason, setReason] = useState('')
@@ -62,23 +65,29 @@ export default function Recipes() {
   const product = db.products.find((p) => p.id === recipe?.productId)
   const noUser = !db.user.trim()
 
-  const patchRecipe = (id: string, fn: (r: Recipe) => Recipe, action: string, detail: string) =>
-    update((d) => ({ ...d, recipes: d.recipes.map((r) => (r.id === id ? fn(r) : r)) }), { action, detail })
+  const patchRecipe = (id: string, fn: (r: Recipe) => Recipe, action: string, detail: string) => {
+    if (!isAdmin) return
+    updateMaster((d) => ({ ...d, recipes: d.recipes.map((r) => (r.id === id ? fn(r) : r)) }), { action, detail })
+  }
 
   const newProduct = () => {
+    if (!isAdmin) return
     const id = uid('p')
-    update((d) => ({ ...d, products: [...d.products, { id, code: 'NEW-CODE', name: '새 제품', arealKgM2: 4, widthMm: 1000, note: '' }] }), { action: '제품 추가', detail: '새 제품' })
+    updateMaster((d) => ({ ...d, products: [...d.products, { id, code: 'NEW-CODE', name: '새 제품', arealKgM2: 4, widthMm: 1000, note: '' }] }), { action: '제품 추가', detail: '새 제품' })
   }
-  const patchProduct = (id: string, p: Partial<Product>) =>
-    update((d) => ({ ...d, products: d.products.map((x) => (x.id === id ? { ...x, ...p } : x)) }))
+  const patchProduct = (id: string, p: Partial<Product>) => {
+    if (!isAdmin) return
+    updateMaster((d) => ({ ...d, products: d.products.map((x) => (x.id === id ? { ...x, ...p } : x)) }))
+  }
 
   const newRecipe = (productId: string, copyFrom?: Recipe) => {
+    if (!isAdmin) return
     const id = uid('r')
     const family = copyFrom ? `${copyFrom.family} (복사)` : '새 처방'
     const lines = copyFrom
       ? copyFrom.lines.map((l) => ({ ...l }))
       : db.materials.filter((m) => m.cat === 'resin' || m.cat === 'glass').map((m) => ({ materialId: m.id, phr: m.cat === 'resin' ? 100 : 0 }))
-    update((d) => ({
+    updateMaster((d) => ({
       ...d,
       recipes: [...d.recipes, { id, productId, family, version: 1, status: 'draft', reason: copyFrom ? `${recipeName(copyFrom)} 복사` : '신규 작성', createdAt: new Date().toISOString(), lines }],
     }), { action: '처방 추가', detail: family })
@@ -86,9 +95,10 @@ export default function Recipes() {
   }
 
   const newVersion = (r: Recipe) => {
+    if (!isAdmin) return
     const maxV = Math.max(...db.recipes.filter((x) => x.family === r.family && x.productId === r.productId).map((x) => x.version))
     const id = uid('r')
-    update((d) => ({
+    updateMaster((d) => ({
       ...d,
       recipes: [...d.recipes, { ...r, id, version: maxV + 1, status: 'draft', reason: reason || '(사유 입력 필요)', approvedBy: undefined, approvedAt: undefined, createdAt: new Date().toISOString(), lines: r.lines.map((l) => ({ ...l })) }],
     }), { action: '처방 새 버전', detail: `${r.family} v${maxV + 1}: ${reason}` })
@@ -100,7 +110,7 @@ export default function Recipes() {
     ? db.recipes.filter((x) => x.family === recipe.family && x.productId === recipe.productId && x.version < recipe.version).sort((a, b) => b.version - a.version)[0]
     : undefined
 
-  const editable = recipe?.status === 'draft'
+  const editable = isAdmin && recipe?.status === 'draft'
   const usableMats = db.materials.filter((m) => !recipe?.lines.some((l) => l.materialId === m.id))
 
   // Cost Sheet calculations
@@ -134,6 +144,7 @@ export default function Recipes() {
 
   return (
     <>
+      <AdminGuardBanner message="처방·제품 추가, phr 수정, 처방 승인·폐기는 관리자만 할 수 있습니다. 일반 작업자는 조회 및 원가계산서 인쇄만 가능합니다." />
       <div className="row noprint" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
         <div className="seg-tabs">
           <button className={subTab === 'manage' ? 'on' : ''} onClick={() => setSubTab('manage')}>
@@ -151,12 +162,12 @@ export default function Recipes() {
       {subTab === 'manage' && (
         <div className="grid" style={{ gridTemplateColumns: 'minmax(260px,320px) 1fr', alignItems: 'start' }}>
           <div>
-            <Card title="제품과 처방 (엑셀 9종 전체 수록)" right={<button className="btn pri" onClick={newProduct}>제품 추가</button>}>
+            <Card title="제품과 처방 (엑셀 9종 전체 수록)" right={isAdmin ? <button className="btn pri" onClick={newProduct}>제품 추가</button> : <Badge kind="mute">읽기 전용</Badge>}>
               {db.products.map((p) => (
                 <div key={p.id} style={{ marginBottom: 14 }}>
                   <div className="row" style={{ justifyContent: 'space-between' }}>
                     <b>{p.name}</b>
-                    <button className="btn" onClick={() => newRecipe(p.id)}>새 처방</button>
+                    {isAdmin && <button className="btn" onClick={() => newRecipe(p.id)}>새 처방</button>}
                   </div>
                   <div className="mute" style={{ fontSize: 12, marginBottom: 4 }}>{p.code} · 단중 {p.arealKgM2} kg/m² · 폭 {p.widthMm} mm</div>
                   {db.recipes
@@ -204,10 +215,10 @@ export default function Recipes() {
 
                 <Card title="제품 정보">
                   <div className="grid g4">
-                    <Field label="제품명"><input value={product.name} onChange={(e) => patchProduct(product.id, { name: e.target.value })} /></Field>
-                    <Field label="라벨 품명 코드"><input value={product.code} onChange={(e) => patchProduct(product.id, { code: e.target.value })} /></Field>
-                    <Field label="목표 단중 (kg/m²)"><Num value={product.arealKgM2} onChange={(n) => patchProduct(product.id, { arealKgM2: n })} /></Field>
-                    <Field label="제품 폭 (mm)"><Num value={product.widthMm} onChange={(n) => patchProduct(product.id, { widthMm: n })} /></Field>
+                    <Field label="제품명"><input value={product.name} disabled={!isAdmin} onChange={(e) => patchProduct(product.id, { name: e.target.value })} /></Field>
+                    <Field label="라벨 품명 코드"><input value={product.code} disabled={!isAdmin} onChange={(e) => patchProduct(product.id, { code: e.target.value })} /></Field>
+                    <Field label="목표 단중 (kg/m²)"><Num value={product.arealKgM2} disabled={!isAdmin} onChange={(n) => patchProduct(product.id, { arealKgM2: n })} /></Field>
+                    <Field label="제품 폭 (mm)"><Num value={product.widthMm} disabled={!isAdmin} onChange={(n) => patchProduct(product.id, { widthMm: n })} /></Field>
                   </div>
                   {product.note && <div className="mute" style={{ fontSize: 12, marginTop: 6 }}>비고: {product.note}</div>}
                 </Card>
@@ -215,22 +226,26 @@ export default function Recipes() {
                 <Card
                   title={`${recipeName(recipe)} ${statusLabel[recipe.status]}`}
                   right={
-                    <div className="row">
-                      <button className="btn" onClick={() => newRecipe(recipe.productId, recipe)}>복사해서 새 처방</button>
-                      {recipe.status === 'draft' && (
-                        <button
-                          className="btn pri"
-                          disabled={noUser}
-                          title={noUser ? '상단에 작업자 이름을 먼저 입력하세요' : ''}
-                          onClick={() =>
-                            patchRecipe(recipe.id, (r) => ({ ...r, status: 'approved', approvedBy: db.user, approvedAt: new Date().toISOString() }), '처방 승인', recipeName(recipe))
-                          }
-                        >승인</button>
-                      )}
-                      {recipe.status === 'approved' && (
-                        <button className="btn dan" onClick={() => patchRecipe(recipe.id, (r) => ({ ...r, status: 'retired' }), '처방 폐기', recipeName(recipe))}>폐기</button>
-                      )}
-                    </div>
+                    isAdmin ? (
+                      <div className="row">
+                        <button className="btn" onClick={() => newRecipe(recipe.productId, recipe)}>복사해서 새 처방</button>
+                        {recipe.status === 'draft' && (
+                          <button
+                            className="btn pri"
+                            disabled={noUser}
+                            title={noUser ? '상단에 작업자 이름을 먼저 입력하세요' : ''}
+                            onClick={() =>
+                              patchRecipe(recipe.id, (r) => ({ ...r, status: 'approved', approvedBy: db.user, approvedAt: new Date().toISOString() }), '처방 승인', recipeName(recipe))
+                            }
+                          >승인</button>
+                        )}
+                        {recipe.status === 'approved' && (
+                          <button className="btn dan" onClick={() => patchRecipe(recipe.id, (r) => ({ ...r, status: 'retired' }), '처방 폐기', recipeName(recipe))}>폐기</button>
+                        )}
+                      </div>
+                    ) : (
+                      <Badge kind="mute">🔒 관리자 수정 전용</Badge>
+                    )
                   }
                 >
                   <div className="grid g4" style={{ marginBottom: 10 }}>
@@ -313,7 +328,7 @@ export default function Recipes() {
                   })()}
                 </Card>
 
-                {recipe.status !== 'draft' && (
+                {isAdmin && recipe.status !== 'draft' && (
                   <Card title="새 버전 만들기">
                     <div className="row">
                       <input style={{ flex: 1, minWidth: 240 }} placeholder="변경 사유 (예: 증점제 14로 조정)" value={reason} onChange={(e) => setReason(e.target.value)} />

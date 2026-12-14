@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Card, Field, Notice, Num } from '../ui'
-import { update, uid, useDB } from '../store'
+import { Badge, Card, Field, Notice, Num } from '../ui'
+import { updateMaster, uid, useDB } from '../store'
 import { fmt, matOf, recipeName } from '../util'
 import { ENGINE_VERSION, computeSetting, glassFraction, pasteSG, validateSetting } from '../engine/calc'
 import type { SettingInput } from '../types'
+import { useIsAdmin } from '../cloud'
 
 export function recipeShares(db: ReturnType<typeof useDB>, recipeId: string) {
   const r = db.recipes.find((x) => x.id === recipeId)
@@ -28,6 +29,7 @@ const COMPARE_RECIPES: Record<string, { resin: number; lpa: number; sm: number; 
 
 export default function Setting() {
   const db = useDB()
+  const isAdmin = useIsAdmin()
   const usable = db.recipes.filter((r) => r.status !== 'retired')
   const [recipeId, setRecipeId] = useState(usable[0]?.id ?? '')
   const recipe = db.recipes.find((r) => r.id === recipeId)
@@ -90,17 +92,22 @@ export default function Setting() {
   const v = useMemo(() => validateSetting(input), [JSON.stringify(input)])
   const out = useMemo(() => computeSetting(input), [JSON.stringify(input)])
 
-  const setMachine = (p: Partial<typeof m>) => update((d) => ({ ...d, machine: { ...d.machine, ...p } }))
-  const setCutter = (i: 0 | 1, p: Partial<(typeof m.cutters)[0]>) =>
-    update((d) => {
+  const setMachine = (p: Partial<typeof m>) => {
+    if (!isAdmin) return
+    updateMaster((d) => ({ ...d, machine: { ...d.machine, ...p } }))
+  }
+  const setCutter = (i: 0 | 1, p: Partial<(typeof m.cutters)[0]>) => {
+    if (!isAdmin) return
+    updateMaster((d) => {
       const c = [...d.machine.cutters] as typeof d.machine.cutters
       c[i] = { ...c[i], ...p }
       return { ...d, machine: { ...d.machine, cutters: c } }
     })
+  }
 
   const save = () => {
-    if (!out || !recipe) return
-    update((d) => ({
+    if (!out || !recipe || !isAdmin) return
+    updateMaster((d) => ({
       ...d,
       settingRuns: [{ id: uid('s'), at: new Date().toISOString(), by: d.user, recipeId, input, output: out, engine: ENGINE_VERSION }, ...d.settingRuns],
     }), { action: '설정값 저장', detail: `${recipeName(recipe)} 속도 ${speed} 갭 ${fmt(out.gapMm, 3)}mm` })
@@ -193,19 +200,19 @@ export default function Setting() {
           {recipe?.status === 'draft' && <Notice kind="warn">승인되지 않은 처방입니다.</Notice>}
         </Card>
 
-        <Card title="2. 설비 파라미터 및 유리섬유 컷터 설정">
+        <Card title="2. 설비 파라미터 및 유리섬유 컷터 설정" right={!isAdmin && <Badge kind="mute">🔒 설비 기준값: 관리자 전용</Badge>}>
           <div className="grid g2">
-            <Field label="블레이드 두께 L (mm)" hint="표준 2.5mm (현장 D/B 1.48~1.50mm 기준)"><Num value={m.bladeMm} onChange={(n) => setMachine({ bladeMm: n })} /></Field>
-            <Field label="페이스트 점도 η (cps)"><Num value={m.viscosityCps} onChange={(n) => setMachine({ viscosityCps: n })} /></Field>
-            <Field label="페이스트 높이 H (mm)"><Num value={m.pasteHeightMm} onChange={(n) => setMachine({ pasteHeightMm: n })} /></Field>
+            <Field label="블레이드 두께 L (mm)" hint="표준 2.5mm (현장 D/B 1.48~1.50mm 기준)"><Num value={m.bladeMm} disabled={!isAdmin} onChange={(n) => setMachine({ bladeMm: n })} /></Field>
+            <Field label="페이스트 점도 η (cps)"><Num value={m.viscosityCps} disabled={!isAdmin} onChange={(n) => setMachine({ viscosityCps: n })} /></Field>
+            <Field label="페이스트 높이 H (mm)"><Num value={m.pasteHeightMm} disabled={!isAdmin} onChange={(n) => setMachine({ pasteHeightMm: n })} /></Field>
             <Field label="캐리어 필름 두께 (mm)" hint="원본 계산기 기본값 0.04mm"><Num value={carrierFilmMm} onChange={setCarrierFilmMm} /></Field>
             <Field label="글라스 TEX (g/km)">
-              <select value={m.tex} onChange={(e) => setMachine({ tex: Number(e.target.value) })}>
+              <select value={m.tex} disabled={!isAdmin} onChange={(e) => setMachine({ tex: Number(e.target.value) })}>
                 {[2400, 4400, 4800, 9600].map((t) => <option key={t} value={t}>{t} TEX</option>)}
               </select>
             </Field>
             <Field label="컷팅 길이 (inch)" hint={`1회 절단당 1본 중량: ${fmt(gPerCut, 5)} g (${fmt(m.cutInch * 25.4, 1)} mm)`}>
-              <select value={m.cutInch} onChange={(e) => setMachine({ cutInch: Number(e.target.value) })}>
+              <select value={m.cutInch} disabled={!isAdmin} onChange={(e) => setMachine({ cutInch: Number(e.target.value) })}>
                 {[0.5, 1, 2].map((t) => <option key={t} value={t}>{t} inch</option>)}
               </select>
             </Field>
@@ -228,9 +235,9 @@ export default function Setting() {
                 return (
                   <tr key={i}>
                     <td><b>{i + 1}번 로빙 컷터</b></td>
-                    <td><input type="checkbox" checked={m.cutters[i].on} onChange={(e) => setCutter(i, { on: e.target.checked })} /></td>
-                    <td className="r"><Num value={m.cutters[i].rovings} onChange={(n) => setCutter(i, { rovings: n })} width={70} /> 본</td>
-                    <td className="r"><Num value={m.cutters[i].blades} onChange={(n) => setCutter(i, { blades: n })} width={70} /> 날</td>
+                    <td><input type="checkbox" disabled={!isAdmin} checked={m.cutters[i].on} onChange={(e) => setCutter(i, { on: e.target.checked })} /></td>
+                    <td className="r"><Num value={m.cutters[i].rovings} disabled={!isAdmin} onChange={(n) => setCutter(i, { rovings: n })} width={70} /> 본</td>
+                    <td className="r"><Num value={m.cutters[i].blades} disabled={!isAdmin} onChange={(n) => setCutter(i, { blades: n })} width={70} /> 날</td>
                     <td className="r">{fmt(shareGm, 1)} g/m</td>
                   </tr>
                 )
@@ -256,7 +263,7 @@ export default function Setting() {
         </Card>
       </div>
 
-      <Card title="3. 핵심 계산 결과 (Doctor Blade 갭 · 펌프 3계통 · 시편 중량)" right={<button className="btn pri" disabled={!out} onClick={save}>이 설정값 저장</button>}>
+      <Card title="3. 핵심 계산 결과 (Doctor Blade 갭 · 펌프 3계통 · 시편 중량)" right={isAdmin ? <button className="btn pri" disabled={!out} onClick={save}>이 설정값 온라인 저장</button> : <Badge kind="mute">시뮬레이션 조회 모드</Badge>}>
         {!v.ok && v.errors.map((e) => <Notice key={e} kind="bad">{e}</Notice>)}
         {out && (
           <>

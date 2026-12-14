@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Badge, Card, Field, Notice, Num } from '../ui'
-import { update, uid, useDB } from '../store'
+import { update, updateField, uid, useDB } from '../store'
+import { scheduleFieldSync } from '../cloud'
 import { fmt, matLabel, matOf, nextLotNo, recipeName, today } from '../util'
 import { glassFraction, scaleRecipe } from '../engine/calc'
 import type { DB, ProductionRun, Roll } from '../types'
@@ -266,7 +267,11 @@ export default function Production() {
       preShip: {}, targetArealKgM2: st?.input.arealKgM2 ?? product?.arealKgM2 ?? 0, targetWidthMm: st?.input.widthMm ?? product?.widthMm ?? 0,
       targetThicknessMm: 0, notes: '', status: 'open',
     }
-    update((d) => ({ ...d, runs: [r, ...d.runs] }), { action: '생산일지 작성', detail: `${r.lotNo} ${mix.no}` })
+    updateField(
+      (d) => ({ ...d, runs: [r, ...d.runs] }),
+      { id: `run:${r.id}`, recordType: 'prod_run', getPayload: () => r },
+      { action: '생산일지 작성', detail: `${r.lotNo} ${mix.no}` },
+    )
     setOpenId(r.id)
     if (openScanAfter) {
       setScanOpen(true)
@@ -276,7 +281,11 @@ export default function Production() {
   }
 
   const patch = (id: string, fn: (r: ProductionRun) => ProductionRun, audit?: { action: string; detail: string }) =>
-    update((d) => ({ ...d, runs: d.runs.map((r) => (r.id === id ? fn(r) : r)) }), audit)
+    updateField(
+      (d) => ({ ...d, runs: d.runs.map((r) => (r.id === id ? fn(r) : r)) }),
+      { id: `run:${id}`, recordType: 'prod_run', getPayload: (d) => d.runs.find((x) => x.id === id) },
+      audit,
+    )
 
   const mixRecipeIds = (mixIdv: string) => db.mixOrders.find((m) => m.id === mixIdv)?.recipeId
   const settingsForMix = db.settingRuns.filter((s) => s.recipeId === mixRecipeIds(mixId))
@@ -654,11 +663,15 @@ export default function Production() {
           const close = () => {
             const producedAt = new Date(`${run.date}T${new Date().toTimeString().slice(0, 5)}:00`).toISOString()
             const gf = run.sampleGfPct ?? (recipe ? Number((glassFraction(recipe.lines, db.materials) * 100).toFixed(2)) : 0)
+            const closedRun: ProductionRun = { ...run, status: 'closed' }
+            const newLot = { id: uid('l'), lotNo: run.lotNo, runId: run.id, productCode: run.productCode, producedAt, gfPct: gf, grossKg: grossSum, netKg: netSum, released: false, note: '' }
             update((d) => ({
               ...d,
-              runs: d.runs.map((r) => (r.id === run.id ? { ...r, status: 'closed' } : r)),
-              lots: [...d.lots, { id: uid('l'), lotNo: run.lotNo, runId: run.id, productCode: run.productCode, producedAt, gfPct: gf, grossKg: grossSum, netKg: netSum, released: false, note: '' }],
+              runs: d.runs.map((r) => (r.id === run.id ? closedRun : r)),
+              lots: [...d.lots, newLot],
             }), { action: '생산일지 마감', detail: `${run.lotNo} 실중량 ${fmt(netSum, 1)}kg` })
+            scheduleFieldSync(`run:${closedRun.id}`, 'prod_run', closedRun, db.user || '(작업자)')
+            scheduleFieldSync(`lot:${newLot.id}`, 'sheet_lot', newLot, db.user || '(작업자)')
           }
 
           return (
