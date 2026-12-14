@@ -5,7 +5,7 @@ import { translateText, useDomTranslator, useLang } from './i18n'
 import { initCloudSync, openLoginModal, pullFromCloud, signOutAdmin, useCloud } from './cloud'
 import AdminModal from './components/AdminModal'
 
-export const APP_VERSION = 'v0.6.1'
+export const APP_VERSION = 'v0.6.2'
 import Dashboard from './pages/Dashboard'
 import Materials from './pages/Materials'
 import Recipes from './pages/Recipes'

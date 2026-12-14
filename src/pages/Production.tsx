@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Badge, Card, Field, Notice, Num } from '../ui'
 import { update, updateField, uid, useDB } from '../store'
-import { scheduleFieldSync } from '../cloud'
-import { fmt, matLabel, matOf, nextLotNo, recipeName, today } from '../util'
+import { deleteFieldRecord, scheduleFieldSync, useIsAdmin } from '../cloud'
+import { download, fmt, matLabel, matOf, nextLotNo, recipeName, today } from '../util'
 import { glassFraction, scaleRecipe } from '../engine/calc'
 import type { DB, ProductionRun, Roll } from '../types'
 import { APP_VERSION } from '../App'
@@ -228,12 +228,22 @@ function buildDemoScanData(db: DB, run: ProductionRun): ScannedRunData {
 
 export default function Production() {
   const db = useDB()
+  const isAdmin = useIsAdmin()
   const [openId, setOpenId] = useState('')
   const [mixId, setMixId] = useState(db.mixOrders[0]?.id ?? '')
+  const [createProdCode, setCreateProdCode] = useState<string>('')
   const [settingId, setSettingId] = useState('')
   const [date, setDate] = useState(today())
   const [sampleTotal, setSampleTotal] = useState(0)
   const [samplePaste, setSamplePaste] = useState(0)
+
+  // 날짜별·품목별 필터 및 그룹 보기 상태
+  const [viewMode, setViewMode] = useState<'list' | 'byDate' | 'byProduct'>('list')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [productFilter, setProductFilter] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'closed'>('all')
+  const [search, setSearch] = useState('')
 
   // 인쇄 모드: '' | 'blank' (빈 양식) | 'filled' (작성된 일지)
   const [printMode, setPrintMode] = useState<'' | 'blank' | 'filled'>('')
@@ -256,21 +266,25 @@ export default function Production() {
     const mix = db.mixOrders.find((m) => m.id === mixId)
     if (!mix) return
     const recipe = db.recipes.find((r) => r.id === mix.recipeId)
-    const product = db.products.find((p) => p.id === recipe?.productId)
+    const defaultProduct = db.products.find((p) => p.id === recipe?.productId)
+    const chosenProduct = createProdCode
+      ? db.products.find((p) => p.code === createProdCode) ?? defaultProduct
+      : defaultProduct
     const st = db.settingRuns.find((s) => s.id === settingId)
+    const prodCode = createProdCode || chosenProduct?.code || ''
     const r: ProductionRun = {
-      id: uid('g'), date, productCode: product?.code ?? '', lotNo: nextLotNo(db, date), mixOrderId: mix.id, settingRunId: settingId,
+      id: uid('g'), date, productCode: prodCode, lotNo: nextLotNo(db, date), mixOrderId: mix.id, settingRunId: settingId,
       tempC: 0, humidity: 0, weather: '맑음', workers: 6, downtime: '', rolls: [],
       matLots: {}, actualUse: Object.fromEntries(mix.lines.map((l) => [l.materialId, l.actualKg ?? l.planKg])),
       viscosity: VISC_LABELS.map((label) => ({ label, ps: 0, tempC: 0 })),
       dischargeMeasured: { compound: 0, mgo: 0, color: 0 }, glassLots: '', glassRollKg: 0,
-      preShip: {}, targetArealKgM2: st?.input.arealKgM2 ?? product?.arealKgM2 ?? 0, targetWidthMm: st?.input.widthMm ?? product?.widthMm ?? 0,
+      preShip: {}, targetArealKgM2: st?.input.arealKgM2 ?? chosenProduct?.arealKgM2 ?? 0, targetWidthMm: st?.input.widthMm ?? chosenProduct?.widthMm ?? 0,
       targetThicknessMm: 0, notes: '', status: 'open',
     }
     updateField(
       (d) => ({ ...d, runs: [r, ...d.runs] }),
       { id: `run:${r.id}`, recordType: 'prod_run', getPayload: () => r },
-      { action: '생산일지 작성', detail: `${r.lotNo} ${mix.no}` },
+      { action: '생산일지 작성', detail: `${r.lotNo} (${prodCode}) ${mix.no}` },
     )
     setOpenId(r.id)
     if (openScanAfter) {
@@ -278,6 +292,133 @@ export default function Production() {
       setScanned(null)
       setScanError('')
     }
+  }
+
+  const productLabelOf = (code: string) => {
+    const p = db.products.find((x) => x.code === code)
+    return p ? `${p.name} (${p.code})` : code || '(품목 미지정)'
+  }
+
+  const productOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const p of db.products) map.set(p.code, `${p.name} (${p.code})`)
+    for (const r of db.runs) {
+      if (r.productCode && !map.has(r.productCode)) map.set(r.productCode, r.productCode)
+    }
+    return Array.from(map.entries())
+  }, [db.products, db.runs])
+
+  const filteredRuns = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return [...db.runs]
+      .filter((r) => {
+        if (dateFrom && r.date < dateFrom) return false
+        if (dateTo && r.date > dateTo) return false
+        if (productFilter !== 'ALL' && r.productCode !== productFilter) return false
+        if (statusFilter !== 'all' && r.status !== statusFilter) return false
+        if (q) {
+          const mixNo = db.mixOrders.find((m) => m.id === r.mixOrderId)?.no ?? ''
+          const prodName = productLabelOf(r.productCode)
+          const hay = [r.lotNo, r.date, r.productCode, prodName, mixNo, r.notes].join(' ').toLowerCase()
+          if (!hay.includes(q)) return false
+        }
+        return true
+      })
+      .sort((a, b) => b.date.localeCompare(a.date) || b.lotNo.localeCompare(a.lotNo))
+  }, [db.runs, db.mixOrders, db.products, dateFrom, dateTo, productFilter, statusFilter, search])
+
+  const groupedByDate = useMemo(() => {
+    const map = new Map<string, ProductionRun[]>()
+    for (const r of filteredRuns) {
+      const k = r.date || '(날짜 없음)'
+      const arr = map.get(k)
+      if (arr) arr.push(r)
+      else map.set(k, [r])
+    }
+    return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]))
+  }, [filteredRuns])
+
+  const groupedByProduct = useMemo(() => {
+    const map = new Map<string, ProductionRun[]>()
+    for (const r of filteredRuns) {
+      const k = r.productCode || '(품목 미지정)'
+      const arr = map.get(k)
+      if (arr) arr.push(r)
+      else map.set(k, [r])
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]))
+  }, [filteredRuns])
+
+  const totalRolls = filteredRuns.reduce((s, r) => s + r.rolls.length, 0)
+  const totalNetKg = filteredRuns.reduce((s, r) => s + r.rolls.reduce((rs, x) => rs + x.netKg, 0), 0)
+  const totalGrossKg = filteredRuns.reduce((s, r) => s + r.rolls.reduce((rs, x) => rs + x.grossKg, 0), 0)
+  const closedCount = filteredRuns.filter((r) => r.status === 'closed').length
+
+  const setQuickRange = (preset: 'all' | 'today' | 'week' | 'month') => {
+    const now = new Date()
+    const fmtDate = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    if (preset === 'all') {
+      setDateFrom('')
+      setDateTo('')
+    } else if (preset === 'today') {
+      const t = fmtDate(now)
+      setDateFrom(t)
+      setDateTo(t)
+    } else if (preset === 'week') {
+      const start = new Date(now.getTime() - 6 * 86400_000)
+      setDateFrom(fmtDate(start))
+      setDateTo(fmtDate(now))
+    } else {
+      const first = new Date(now.getFullYear(), now.getMonth(), 1)
+      setDateFrom(fmtDate(first))
+      setDateTo(fmtDate(now))
+    }
+  }
+
+  const exportRunsCsv = () => {
+    const esc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const header = ['생산일', '품목명', '품목코드', 'LOT NO', '배합지시서', '상태', '롤 수', '총중량(kg)', '실중량(kg)', '온도(℃)', '습도(%)', '작업인원', '특이사항']
+    const rows = filteredRuns.map((r) => {
+      const mixNo = db.mixOrders.find((m) => m.id === r.mixOrderId)?.no ?? ''
+      const pName = db.products.find((p) => p.code === r.productCode)?.name ?? r.productCode
+      const net = r.rolls.reduce((s, x) => s + x.netKg, 0)
+      const gross = r.rolls.reduce((s, x) => s + x.grossKg, 0)
+      return [
+        r.date,
+        pName,
+        r.productCode,
+        r.lotNo,
+        mixNo,
+        r.status === 'closed' ? '마감' : '작성 중',
+        r.rolls.length,
+        gross.toFixed(1),
+        net.toFixed(1),
+        r.tempC,
+        r.humidity,
+        r.workers,
+        r.notes,
+      ]
+        .map(esc)
+        .join(',')
+    })
+    const csv = '\uFEFF' + [header.map(esc).join(','), ...rows].join('\r\n')
+    const suffix = dateFrom || dateTo ? `${dateFrom || 'start'}_${dateTo || 'end'}` : today()
+    download(`smc-production-logs-${suffix}.csv`, csv, 'text/csv;charset=utf-8')
+  }
+
+  const deleteRun = (r: ProductionRun) => {
+    if (!isAdmin) return
+    if (!confirm(`생산일지 ${r.lotNo} (${r.date})을(를) 삭제할까요?`)) return
+    update((d) => ({ ...d, runs: d.runs.filter((x) => x.id !== r.id) }), { action: '생산일지 삭제', detail: `${r.lotNo} (${r.date})` })
+    void deleteFieldRecord(`run:${r.id}`)
+    if (openId === r.id) setOpenId('')
+  }
+
+  const reopenRun = (r: ProductionRun) => {
+    if (!isAdmin) return
+    if (!confirm(`마감된 생산일지 ${r.lotNo}을(를) 수정 가능(작성 중) 상태로 되돌릴까요?`)) return
+    patch(r.id, (x) => ({ ...x, status: 'open' }), { action: '생산일지 마감 해제', detail: r.lotNo })
   }
 
   const patch = (id: string, fn: (r: ProductionRun) => ProductionRun, audit?: { action: string; detail: string }) =>
@@ -406,48 +547,245 @@ export default function Production() {
               먼저 배합지시서를 발행하면 생산일지를 작성할 수 있습니다. 우측 상단의 <b>「빈 생산일지 양식 인쇄」</b>는 지금 바로 출력 가능합니다.
             </Notice>
           ) : (
-            <div className="grid g4">
-              <Field label="배합지시서">
-                <select value={mixId} onChange={(e) => { setMixId(e.target.value); setSettingId('') }}>
-                  {db.mixOrders.map((m) => <option key={m.id} value={m.id}>{m.no} {m.status === 'done' ? '' : '(배합 미완료)'}</option>)}
-                </select>
-              </Field>
-              <Field label="설정값 (저장한 계산)" hint="없으면 토출 목표가 비어 있습니다">
-                <select value={settingId} onChange={(e) => setSettingId(e.target.value)}>
-                  <option value="">선택 안 함</option>
-                  {settingsForMix.map((s) => <option key={s.id} value={s.id}>{s.at.slice(5, 16).replace('T', ' ')} 속도 {s.input.speed} 단중 {s.input.arealKgM2}</option>)}
-                </select>
-              </Field>
-              <Field label="생산일"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-              <div style={{ alignSelf: 'end' }} className="row">
-                <button className="btn pri" onClick={() => create(false)}>일지 작성 시작</button>
+            <>
+              <div className="grid g4">
+                <Field label="배합지시서">
+                  <select
+                    value={mixId}
+                    onChange={(e) => {
+                      const id = e.target.value
+                      setMixId(id)
+                      setSettingId('')
+                      const mx = db.mixOrders.find((m) => m.id === id)
+                      const rec = db.recipes.find((r) => r.id === mx?.recipeId)
+                      const pr = db.products.find((p) => p.id === rec?.productId)
+                      if (pr) setCreateProdCode(pr.code)
+                    }}
+                  >
+                    {db.mixOrders.map((m) => <option key={m.id} value={m.id}>{m.no} {m.status === 'done' ? '' : '(배합 미완료)'}</option>)}
+                  </select>
+                </Field>
+                <Field label="생산 품목" hint="배합지시서 품목이 자동 연결됩니다">
+                  <select value={createProdCode} onChange={(e) => setCreateProdCode(e.target.value)}>
+                    <option value="">배합지시서 기본 품목 사용</option>
+                    {db.products.map((p) => (
+                      <option key={p.id} value={p.code}>{p.name} ({p.code})</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="설정값 (저장한 계산)" hint="없으면 토출 목표가 비어 있습니다">
+                  <select value={settingId} onChange={(e) => setSettingId(e.target.value)}>
+                    <option value="">선택 안 함</option>
+                    {settingsForMix.map((s) => <option key={s.id} value={s.id}>{s.at.slice(5, 16).replace('T', ' ')} 속도 {s.input.speed} 단중 {s.input.arealKgM2}</option>)}
+                  </select>
+                </Field>
+                <Field label="생산일"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
               </div>
-            </div>
+              <div className="row" style={{ marginTop: 10 }}>
+                <button className="btn pri" onClick={() => create(false)}>+ 새 생산일지 작성 시작</button>
+                <span className="mute" style={{ fontSize: 12 }}>※ 작성 내용은 입력 즉시 날짜별·품목별로 자동 저장됩니다 (클라우드 연결 시 실시간 동기화).</span>
+              </div>
+            </>
           )}
         </Card>
 
-        <Card title="생산일지 목록">
-          {db.runs.length === 0 ? <span className="mute">작성된 일지가 없습니다.</span> : (
-            <div className="scroll">
-              <table>
-                <thead><tr><th>LOT</th><th>생산일</th><th className="r">롤 수</th><th className="r">실중량 합 (kg)</th><th>상태</th><th>작업</th></tr></thead>
-                <tbody>
-                  {db.runs.map((r) => (
-                    <tr key={r.id}>
-                      <td><b>{r.lotNo}</b></td><td>{r.date}</td><td className="r">{r.rolls.length}</td>
-                      <td className="r">{fmt(r.rolls.reduce((s, x) => s + x.netKg, 0), 1)}</td>
-                      <td><Badge kind={r.status === 'closed' ? 'ok' : 'info'}>{r.status === 'closed' ? '마감' : '작성 중'}</Badge></td>
-                      <td>
-                        <div className="row">
-                          <button className="btn" onClick={() => { setOpenId(r.id); setPrintMode('') }}>열기</button>
-                          <button className="btn" onClick={() => { setOpenId(r.id); setScanOpen(true); setScanned(null); setScanError('') }}>📷 스캔 입력</button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <Card
+          title={`생산일지 날짜별 · 품목별 보관함 (${filteredRuns.length} / 전체 ${db.runs.length}건)`}
+          right={
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+              <div className="seg-tabs">
+                <button className={viewMode === 'list' ? 'on' : ''} onClick={() => setViewMode('list')}>📋 전체 목록</button>
+                <button className={viewMode === 'byDate' ? 'on' : ''} onClick={() => setViewMode('byDate')}>📅 날짜별</button>
+                <button className={viewMode === 'byProduct' ? 'on' : ''} onClick={() => setViewMode('byProduct')}>📦 품목별</button>
+              </div>
+              <button className="btn pri" disabled={filteredRuns.length === 0} onClick={exportRunsCsv}>
+                📊 엑셀(CSV) 내보내기
+              </button>
             </div>
+          }
+        >
+          {/* 날짜·품목·상태·검색 필터 바 */}
+          <div style={{ padding: '12px 14px', background: '#f8fafc', border: '1px solid var(--line)', borderRadius: 10, marginBottom: 14 }}>
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap' }}>
+              <div className="row" style={{ gap: 6 }}>
+                <span className="mute" style={{ fontSize: 12, fontWeight: 700 }}>빠른 기간:</span>
+                <button className="btn" onClick={() => setQuickRange('all')}>전체</button>
+                <button className="btn" onClick={() => setQuickRange('today')}>오늘</button>
+                <button className="btn" onClick={() => setQuickRange('week')}>최근 7일</button>
+                <button className="btn" onClick={() => setQuickRange('month')}>이번 달</button>
+              </div>
+              {(dateFrom || dateTo || productFilter !== 'ALL' || statusFilter !== 'all' || search) && (
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setDateFrom('')
+                    setDateTo('')
+                    setProductFilter('ALL')
+                    setStatusFilter('all')
+                    setSearch('')
+                  }}
+                >
+                  ↺ 필터 초기화
+                </button>
+              )}
+            </div>
+            <div className="grid g4">
+              <Field label="시작일">
+                <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+              </Field>
+              <Field label="종료일">
+                <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              </Field>
+              <Field label="품목별 필터">
+                <select value={productFilter} onChange={(e) => setProductFilter(e.target.value)}>
+                  <option value="ALL">전체 품목 ({productOptions.length}종)</option>
+                  {productOptions.map(([code, label]) => (
+                    <option key={code} value={code}>{label}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="상태 / 검색 (LOT·배합·메모)">
+                <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                  <select style={{ width: 92 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
+                    <option value="all">전체</option>
+                    <option value="open">작성 중</option>
+                    <option value="closed">마감</option>
+                  </select>
+                  <input
+                    style={{ flex: 1 }}
+                    placeholder="LOT · 품목 검색..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+              </Field>
+            </div>
+          </div>
+
+          {/* 실시간 집계 KPI */}
+          <div className="grid g4" style={{ marginBottom: 14 }}>
+            <div className="kpi hot">
+              <b>{filteredRuns.length} 건</b>
+              <span>조회된 생산일지 (마감 {closedCount} / 작성중 {filteredRuns.length - closedCount})</span>
+            </div>
+            <div className="kpi">
+              <b>{totalRolls} 롤</b>
+              <span>조회 기간 총 생산 롤 수</span>
+            </div>
+            <div className="kpi">
+              <b>{fmt(totalNetKg, 1)} kg</b>
+              <span>실중량 합계 ({fmt(totalNetKg / 1000, 2)} 톤)</span>
+            </div>
+            <div className="kpi">
+              <b>{fmt(totalGrossKg, 1)} kg</b>
+              <span>총중량 합계 ({groupedByProduct.length}개 품목)</span>
+            </div>
+          </div>
+
+          {filteredRuns.length === 0 ? (
+            <span className="mute">조건에 해당하는 생산일지가 없습니다.</span>
+          ) : (
+            (() => {
+              const renderRows = (list: ProductionRun[]) => (
+                <div className="scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>생산일</th>
+                        <th>품목</th>
+                        <th>LOT NO</th>
+                        <th>배합지시서</th>
+                        <th className="r">롤 수</th>
+                        <th className="r">실중량 (kg)</th>
+                        <th>상태</th>
+                        <th>작업</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {list.map((r) => {
+                        const mixNo = db.mixOrders.find((m) => m.id === r.mixOrderId)?.no ?? '-'
+                        const netKg = r.rolls.reduce((s, x) => s + x.netKg, 0)
+                        return (
+                          <tr key={r.id} style={r.id === openId ? { background: '#eff6ff' } : undefined}>
+                            <td style={{ whiteSpace: 'nowrap' }}><b>{r.date}</b></td>
+                            <td>
+                              <b>{db.products.find((p) => p.code === r.productCode)?.name ?? (r.productCode || '-')}</b>
+                              <div className="mute" style={{ fontSize: 11.5 }}>{r.productCode}</div>
+                            </td>
+                            <td><b>{r.lotNo}</b></td>
+                            <td className="mute" style={{ fontSize: 12 }}>{mixNo}</td>
+                            <td className="r">{r.rolls.length}</td>
+                            <td className="r"><b>{fmt(netKg, 1)}</b></td>
+                            <td><Badge kind={r.status === 'closed' ? 'ok' : 'info'}>{r.status === 'closed' ? '마감' : '작성 중'}</Badge></td>
+                            <td>
+                              <div className="row" style={{ gap: 5 }}>
+                                <button className={`btn ${r.id === openId ? 'pri' : ''}`} onClick={() => { setOpenId(r.id); setPrintMode('') }}>열기</button>
+                                <button className="btn" onClick={() => { setOpenId(r.id); setScanOpen(true); setScanned(null); setScanError('') }}>📷 스캔</button>
+                                <button className="btn" onClick={() => { setOpenId(r.id); triggerPrint('filled') }}>🖨️ 인쇄</button>
+                                {isAdmin && r.status === 'closed' && (
+                                  <button className="btn" title="마감 해제 (관리자)" onClick={() => reopenRun(r)}>🔓</button>
+                                )}
+                                {isAdmin && (
+                                  <button className="btn dan" title="일지 삭제 (관리자)" onClick={() => deleteRun(r)}>삭제</button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )
+
+              if (viewMode === 'list') return renderRows(filteredRuns)
+
+              if (viewMode === 'byDate') {
+                return (
+                  <div style={{ display: 'grid', gap: 14 }}>
+                    {groupedByDate.map(([day, list]) => {
+                      const dayRolls = list.reduce((s, r) => s + r.rolls.length, 0)
+                      const dayNet = list.reduce((s, r) => s + r.rolls.reduce((rs, x) => rs + x.netKg, 0), 0)
+                      return (
+                        <div key={day} style={{ border: '1px solid var(--line-strong)', borderRadius: 10, overflow: 'hidden' }}>
+                          <div className="row" style={{ justifyContent: 'space-between', padding: '9px 14px', background: '#eff6ff', borderBottom: '1px solid #bfdbfe' }}>
+                            <b style={{ color: '#1e3a8a', fontSize: 14 }}>📅 {day}</b>
+                            <div className="row" style={{ fontSize: 12.5 }}>
+                              <Badge kind="info">{list.length}건</Badge>
+                              <Badge kind="mute">{dayRolls}롤</Badge>
+                              <Badge kind="ok">실중량 {fmt(dayNet, 1)} kg</Badge>
+                            </div>
+                          </div>
+                          {renderRows(list)}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              }
+
+              return (
+                <div style={{ display: 'grid', gap: 14 }}>
+                  {groupedByProduct.map(([code, list]) => {
+                    const pRolls = list.reduce((s, r) => s + r.rolls.length, 0)
+                    const pNet = list.reduce((s, r) => s + r.rolls.reduce((rs, x) => rs + x.netKg, 0), 0)
+                    return (
+                      <div key={code} style={{ border: '1px solid var(--line-strong)', borderRadius: 10, overflow: 'hidden' }}>
+                        <div className="row" style={{ justifyContent: 'space-between', padding: '9px 14px', background: '#f0fdf4', borderBottom: '1px solid #bbf7d0' }}>
+                          <b style={{ color: '#166534', fontSize: 14 }}>📦 {productLabelOf(code)}</b>
+                          <div className="row" style={{ fontSize: 12.5 }}>
+                            <Badge kind="info">{list.length}건</Badge>
+                            <Badge kind="mute">{pRolls}롤</Badge>
+                            <Badge kind="ok">누적 실중량 {fmt(pNet, 1)} kg ({fmt(pNet / 1000, 2)}톤)</Badge>
+                          </div>
+                        </div>
+                        {renderRows(list)}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })()
           )}
         </Card>
 

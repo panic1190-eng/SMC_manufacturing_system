@@ -639,6 +639,20 @@ export function scheduleFieldSync(
   )
 }
 
+/** 관리자 전용: 클라우드 현장 실적 레코드 삭제 */
+export async function deleteFieldRecord(id: string): Promise<void> {
+  if (!state.configured || !state.isAdmin || state.adminMode !== 'cloud') return
+  try {
+    const token = await ensureFreshToken()
+    await fetch(`${state.url}/rest/v1/smc_field_records?id=eq.${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: headers(token),
+    })
+  } catch {
+    /* ignore */
+  }
+}
+
 const ALLOWED_EXTS = new Set(['pdf', 'png', 'jpg', 'jpeg', 'webp', 'xlsx', 'xls', 'csv'])
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024 // 20 MB
 
