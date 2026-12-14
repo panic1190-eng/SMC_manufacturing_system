@@ -24,7 +24,7 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "❌ 단위 테스트 실패! 배포를 중단합니다." -ForegroundColor Red
     exit 1
 }
-Write-Host "✅ 계산 엔진 단위 테스트 통과 (15 tests passed)" -ForegroundColor Green
+Write-Host "✅ 계산 엔진 & QR 코드 단위 테스트 통과" -ForegroundColor Green
 
 # 2. TypeScript 타입 검사 & Vite 빌드
 Write-Host "`n[Step 2/5] TypeScript 검증 & Vite 단일 파일 빌드..." -ForegroundColor Yellow
