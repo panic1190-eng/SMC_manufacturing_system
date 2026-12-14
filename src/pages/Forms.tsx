@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useDB } from '../store'
-import { fmt } from '../util'
+import { addMonths, dateOnly, fmt, today } from '../util'
+import { buildLabelQrPayload } from '../qrcode'
+import QrCode from '../components/QrCode'
 
 type FormKey = 'daily_new' | 'prod_17' | 'mix_sheet' | 'label_sheet'
 
@@ -11,6 +13,13 @@ export default function Forms() {
   const [blank, setBlank] = useState<boolean>(false)
   const [prodSub, setProdSub] = useState<'v4' | 'v05'>('v4')
   const [mixSub, setMixSub] = useState<'40' | '30'>('40')
+  const [lblProd, setLblProd] = useState('SMCSHEETWTR33')
+  const [lblLot, setLblLot] = useState(() => `${s.siteCode}${today().slice(2).replace(/-/g, '')}-01`)
+  const [lblDate, setLblDate] = useState(() => today())
+  const [lblExp, setLblExp] = useState(() => dateOnly(addMonths(`${today()}T00:00:00.000Z`, s.shelfMonths)))
+  const [lblGf, setLblGf] = useState('33')
+  const [lblGross, setLblGross] = useState('1152')
+  const [lblNet, setLblNet] = useState('1099')
 
   return (
     <>
@@ -615,47 +624,108 @@ export default function Forms() {
         </section>
       )}
 
-      {/* 4. 완제품 라벨 양식 — SMC_공정표준서-1.xlsx 시트 3 '완제품 라벨' 원형 */}
-      {tab === 'label_sheet' && (
-        <section className="card printable doc-sheet">
-          <header className="noprint">
-            <h3>완제품 라벨 표준 양식 (출처: SMC_공정표준서-1.xlsx 「완제품 라벨」 시트)</h3>
-          </header>
-          {[0, 1].map((idx) => (
-            <div key={idx}>
-              {idx === 1 && (
-                <div className="mute" style={{ margin: '14px 0', letterSpacing: 2 }}>
-                  ✂ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ✂
-                </div>
-              )}
-              <div className="label" style={{ width: 460 }}>
-                <div className="t" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-                  {s.companyLogo && <img src={s.companyLogo} alt="logo" style={{ height: 22, maxWidth: 80, objectFit: 'contain' }} />}
-                  <span>PRODUCT LABEL</span>
-                </div>
-                <div className="lr" style={{ gridTemplateColumns: '1.3fr 1fr 1fr' }}>
-                  <div><small>품명 PRODUCT NAME</small><b>{blank ? '' : 'SMCSHEETWTR33'}</b></div>
-                  <div><small>생산일자 DATE</small><b>{blank ? '' : '2026-07-10'}</b></div>
-                  <div><small>사용기한 EXPIRY DATE</small><b>{blank ? '' : '2026-09-10'}</b></div>
-                </div>
-                <div className="lr" style={{ gridTemplateColumns: '1.3fr 1fr' }}>
-                  <div><small>LOT NO.</small><b>{blank ? '' : 'HYVN260710-01'}</b></div>
-                  <div><small>유리섬유 함량 GF Content (%)</small><b>{blank ? '' : '33'}</b></div>
-                </div>
-                <div className="lr" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                  <div><small>총 중량 GROSS WEIGHT (Kg)</small><b>{blank ? '' : '1,152'}</b></div>
-                  <div><small>실 중량 NET WEIGHT (Kg)</small><b>{blank ? '' : '1,099'}</b></div>
-                </div>
-                <div style={{ padding: '8px 10px', fontSize: 11.5 }}>
-                  <small>특이사항 REMARKS · {s.companyName}</small>
-                  * 직사광선 금지 Keep out of direct sunlight<br />
-                  * 냉암소 보관 Store in a cool, dark place (Max. 25°C)
+      {/* 4. 완제품 라벨 양식 — SMC_공정표준서-1.xlsx 시트 3 '완제품 라벨' + QR 코드 */}
+      {tab === 'label_sheet' && (() => {
+        const qrText = buildLabelQrPayload({
+          lotNo: lblLot,
+          productCode: lblProd,
+          prodDate: lblDate,
+          expiryDate: lblExp,
+          gfPct: lblGf,
+          grossKg: lblGross,
+          netKg: lblNet,
+          company: s.siteCode || s.companyName,
+        })
+        return (
+          <section className="card printable doc-sheet">
+            <header className="noprint">
+              <h3>완제품 QR 라벨 표준 양식 (2매 인쇄 · LOT·사용기한 QR 자동 생성)</h3>
+            </header>
+            {!blank && (
+              <div className="grid g4 noprint" style={{ marginBottom: 14, padding: 10, background: '#f8fafc', border: '1px solid var(--line)', borderRadius: 8 }}>
+                <label className="field"><span>품명 코드</span><input value={lblProd} onChange={(e) => setLblProd(e.target.value)} /></label>
+                <label className="field"><span>LOT NO.</span><input value={lblLot} onChange={(e) => setLblLot(e.target.value)} /></label>
+                <label className="field">
+                  <span>생산일자</span>
+                  <input
+                    type="date"
+                    value={lblDate}
+                    onChange={(e) => {
+                      const d = e.target.value
+                      setLblDate(d)
+                      if (d) setLblExp(dateOnly(addMonths(`${d}T00:00:00.000Z`, s.shelfMonths)))
+                    }}
+                  />
+                </label>
+                <label className="field"><span>사용기한</span><input type="date" value={lblExp} onChange={(e) => setLblExp(e.target.value)} /></label>
+                <label className="field"><span>유리섬유 GF (%)</span><input value={lblGf} onChange={(e) => setLblGf(e.target.value)} /></label>
+                <label className="field"><span>총 중량 (Kg)</span><input value={lblGross} onChange={(e) => setLblGross(e.target.value)} /></label>
+                <label className="field"><span>실 중량 (Kg)</span><input value={lblNet} onChange={(e) => setLblNet(e.target.value)} /></label>
+              </div>
+            )}
+            {[0, 1].map((idx) => (
+              <div key={idx}>
+                {idx === 1 && (
+                  <div className="mute" style={{ margin: '14px 0', letterSpacing: 2 }}>
+                    ✂ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ✂
+                  </div>
+                )}
+                <div className="label" style={{ width: 520, maxWidth: '100%' }}>
+                  <div className="t" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+                    {s.companyLogo && <img src={s.companyLogo} alt="logo" style={{ height: 22, maxWidth: 80, objectFit: 'contain' }} />}
+                    <span>PRODUCT LABEL</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 122px' }}>
+                    <div>
+                      <div className="lr" style={{ gridTemplateColumns: '1.3fr 1fr 1fr' }}>
+                        <div><small>품명 PRODUCT NAME</small><b>{blank ? '' : lblProd}</b></div>
+                        <div><small>생산일자 DATE</small><b>{blank ? '' : lblDate}</b></div>
+                        <div><small>사용기한 EXPIRY DATE</small><b style={{ color: '#b91c1c' }}>{blank ? '' : lblExp}</b></div>
+                      </div>
+                      <div className="lr" style={{ gridTemplateColumns: '1.3fr 1fr' }}>
+                        <div><small>LOT NO.</small><b>{blank ? '' : lblLot}</b></div>
+                        <div><small>유리섬유 함량 GF (%)</small><b>{blank ? '' : `${lblGf} %`}</b></div>
+                      </div>
+                      <div className="lr" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                        <div><small>총 중량 GROSS (Kg)</small><b>{blank ? '' : Number(lblGross || 0).toLocaleString()}</b></div>
+                        <div><small>실 중량 NET (Kg)</small><b>{blank ? '' : Number(lblNet || 0).toLocaleString()}</b></div>
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        borderLeft: '1px solid #0f172a',
+                        borderBottom: '1px solid #0f172a',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '6px 6px 4px',
+                        background: '#ffffff',
+                      }}
+                    >
+                      {blank ? (
+                        <div style={{ width: 96, height: 96, border: '1px dashed #94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#64748b', textAlign: 'center' }}>
+                          QR CODE
+                        </div>
+                      ) : (
+                        <>
+                          <QrCode value={qrText} size={104} title={`LOT ${lblLot} QR`} />
+                          <div style={{ fontSize: 9, fontWeight: 800, marginTop: 3, textAlign: 'center', color: '#0f172a' }}>{lblLot}</div>
+                          <div style={{ fontSize: 8.5, color: '#475569', textAlign: 'center' }}>EXP {lblExp}</div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ padding: '8px 10px', fontSize: 11.5 }}>
+                    <small>특이사항 REMARKS · {s.companyName}</small>
+                    * 직사광선 금지 Keep out of direct sunlight &nbsp;|&nbsp; * 냉암소 보관 Store in a cool, dark place (Max. 25°C)
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </section>
-      )}
+            ))}
+          </section>
+        )
+      })()}
     </>
   )
 }
