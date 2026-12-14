@@ -388,7 +388,7 @@ export default function App() {
             ) : (
               <button
                 className="admin-pill"
-                onClick={() => openLoginModal(cloud.configured ? 'login' : 'config')}
+                onClick={() => openLoginModal('login')}
                 title="관리자 계정으로 로그인하여 수정 및 배합지시서를 업로드합니다"
               >
                 🔒 {tx('관리자 로그인')}

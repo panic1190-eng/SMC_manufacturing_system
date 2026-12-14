@@ -1,6 +1,11 @@
 # Dependencies
 node_modules/
 
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
 # Build output (note: SMC_system.html in root is tracked for standalone execution)
 dist/
 

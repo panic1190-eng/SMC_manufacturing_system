@@ -751,18 +751,18 @@ export default function Mixing() {
       {subTab === 'files' && (
         <>
           {!cloud.configured && (
-            <Notice kind="warn">
-              배합지시서 파일 온라인 업로드 및 실시간 공유를 사용하려면 먼저 Supabase 클라우드를 연결해야 합니다.{' '}
+            <Notice kind="info">
+              현재 <b>로컬 파일함 모드</b>입니다. 관리자로 로그인하면 이 브라우저에 PDF·이미지·엑셀 배합지시서를 즉시 올리고 열람/인쇄할 수 있습니다. 다른 PC/태블릿과 실시간 공유하려면 클라우드를 연결하세요.{' '}
               <button className="btn" style={{ marginLeft: 8 }} onClick={() => openLoginModal('config')}>
-                ☁️ 클라우드 연결 설정
+                ☁️ Supabase 클라우드 연결
               </button>
             </Notice>
           )}
 
-          {isAdmin && cloud.configured && (
+          {isAdmin && (
             <Card
-              title="📤 배합지시서 파일 온라인 업로드 (관리자 전용 · PDF / 이미지 / 엑셀)"
-              right={<Badge kind="ok">관리자 업로드 허용</Badge>}
+              title={`📤 배합지시서 파일 ${cloud.configured ? '온라인' : '로컬'} 업로드 (관리자 전용 · PDF / 이미지 / 엑셀)`}
+              right={<Badge kind="ok">{cloud.configured ? '클라우드 업로드 활성' : '로컬 저장소 업로드 활성'}</Badge>}
             >
               {uploadMsg && <Notice kind={uploadMsg.kind === 'ok' ? 'info' : 'bad'}>{uploadMsg.text}</Notice>}
               <form onSubmit={handleUploadSheet}>
@@ -862,7 +862,7 @@ export default function Mixing() {
 
                 <div className="row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
                   <button className="btn pri" type="submit" disabled={!selFile || uploading}>
-                    {uploading ? '⏳ 클라우드 업로드 중...' : '☁️ 배합지시서 온라인 업로드'}
+                    {uploading ? '⏳ 업로드 중...' : cloud.configured ? '☁️ 배합지시서 온라인 업로드' : '💾 배합지시서 파일 등록'}
                   </button>
                 </div>
               </form>
@@ -890,9 +890,7 @@ export default function Mixing() {
           >
             {filteredSheets.length === 0 ? (
               <div className="mute" style={{ padding: '16px 4px' }}>
-                {cloud.configured
-                  ? '등록된 온라인 배합지시서 파일이 없습니다. 관리자로 로그인해 PDF·이미지·엑셀 배합지시서를 업로드하세요.'
-                  : 'Supabase 클라우드가 연결되면 관리자가 업로드한 배합지시서 파일이 여기에 표시됩니다.'}
+                등록된 배합지시서 파일이 없습니다. 관리자로 로그인해 PDF·이미지·엑셀 배합지시서를 업로드하세요.
               </div>
             ) : (
               <div className="scroll">

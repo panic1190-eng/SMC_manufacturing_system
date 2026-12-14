@@ -7,10 +7,22 @@ import {
   update,
   type MasterPayload,
 } from './store'
+import {
+  deleteLocalSheet,
+  getLocalSheetUrl,
+  listLocalSheets,
+  saveLocalSheet,
+  updateLocalSheet,
+} from './localSheets'
 import type { CloudFieldRecord, CloudMixSheet, FieldRecordType } from './types'
 
 const CFG_KEY = 'smc-cloud-cfg-v1'
 const SESSION_KEY = 'smc-cloud-session-v1'
+const LOCAL_ADMIN_KEY = 'smc-local-admin-v1'
+const ADMIN_EMAIL_DOMAIN = 'smc.local'
+
+const DEFAULT_ADMIN_ID = (import.meta.env.VITE_ADMIN_ID ?? 'master').trim().toLowerCase()
+const DEFAULT_ADMIN_PASS = (import.meta.env.VITE_ADMIN_PASS ?? '71024484a#').trim()
 
 export interface AdminSession {
   accessToken: string
@@ -20,6 +32,7 @@ export interface AdminSession {
   email: string
   displayName: string
   role: string
+  mode: 'cloud' | 'local'
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
@@ -31,6 +44,7 @@ export interface CloudState {
   configured: boolean
   session: AdminSession | null
   isAdmin: boolean
+  adminMode: 'none' | 'local' | 'cloud'
   syncStatus: SyncStatus
   lastSyncedAt: string | null
   lastPublishedAt: string | null
@@ -68,7 +82,9 @@ function loadSavedSession(): AdminSession | null {
     const raw = localStorage.getItem(SESSION_KEY)
     if (!raw) return null
     const p = JSON.parse(raw) as AdminSession
-    if (p && p.accessToken && p.refreshToken && p.userId) return p
+    if (p && p.accessToken && p.refreshToken && p.userId) {
+      return { ...p, mode: 'cloud' }
+    }
   } catch {
     /* ignore */
   }
@@ -77,8 +93,30 @@ function loadSavedSession(): AdminSession | null {
 
 function saveSession(s: AdminSession | null) {
   try {
-    if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s))
+    if (s && s.mode === 'cloud') localStorage.setItem(SESSION_KEY, JSON.stringify(s))
     else localStorage.removeItem(SESSION_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+function loadLocalAdminSession(): AdminSession | null {
+  try {
+    const raw = localStorage.getItem(LOCAL_ADMIN_KEY)
+    if (!raw) return null
+    const p = JSON.parse(raw) as AdminSession
+    if (p && p.mode === 'local' && p.expiresAt > Date.now()) return p
+    localStorage.removeItem(LOCAL_ADMIN_KEY)
+  } catch {
+    /* ignore */
+  }
+  return null
+}
+
+function saveLocalAdminSession(s: AdminSession | null) {
+  try {
+    if (s && s.mode === 'local') localStorage.setItem(LOCAL_ADMIN_KEY, JSON.stringify(s))
+    else localStorage.removeItem(LOCAL_ADMIN_KEY)
   } catch {
     /* ignore */
   }
@@ -93,15 +131,18 @@ function resolveCfg(): { url: string; anonKey: string; fromEnv: boolean } {
 }
 
 const initCfg = resolveCfg()
-const initSession = initCfg.url && initCfg.anonKey ? loadSavedSession() : null
+const initConfigured = Boolean(initCfg.url && initCfg.anonKey)
+const initSession = initConfigured ? loadSavedSession() : loadLocalAdminSession()
 
 let state: CloudState = {
   url: initCfg.url,
   anonKey: initCfg.anonKey,
   fromEnv: initCfg.fromEnv,
-  configured: Boolean(initCfg.url && initCfg.anonKey),
+  configured: initConfigured,
   session: initSession,
-  isAdmin: false, // 부팅 후 서버(smc_admins) 검증 통과 시 true로 전환
+  // 클라우드 모드에서는 서버(smc_admins) 검증 통과 시 true, 로컬 모드에서는 유효한 로컬 세션일 때 true
+  isAdmin: !initConfigured && Boolean(initSession),
+  adminMode: !initConfigured && initSession ? 'local' : 'none',
   syncStatus: 'idle',
   lastSyncedAt: null,
   lastPublishedAt: null,
@@ -166,7 +207,7 @@ async function parseError(res: Response): Promise<string> {
       hint?: string
     }
     const raw = j.error_description || j.msg || j.message || j.error || ''
-    if (raw.includes('Invalid login credentials')) return '이메일 또는 비밀번호가 올바르지 않습니다.'
+    if (raw.includes('Invalid login credentials')) return '관리자 ID 또는 비밀번호가 올바르지 않습니다.'
     if (raw.includes('Email not confirmed')) return '이메일 인증이 완료되지 않은 계정입니다. Supabase에서 Auto Confirm 해주세요.'
     if (raw.includes('row-level security')) return '관리자 권한이 없습니다. (Supabase RLS 차단됨)'
     if (raw) return j.hint ? `${raw} (${j.hint})` : raw
@@ -185,7 +226,6 @@ export async function saveCloudConfig(rawUrl: string, rawAnonKey: string): Promi
     throw new Error('올바른 Supabase URL 형식이 아닙니다. (예: https://xxxx.supabase.co)')
   }
 
-  // 연결 및 스키마 존재 여부 간단 확인
   const probe = await fetch(`${url}/rest/v1/smc_master_data?id=eq.main&select=id,revision`, {
     headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
   })
@@ -201,7 +241,9 @@ export async function saveCloudConfig(rawUrl: string, rawAnonKey: string): Promi
   } catch {
     /* ignore */
   }
+  // 클라우드 전환 시 로컬 세션을 비우고 서버(Supabase Auth) 인증을 요구
   saveSession(null)
+  saveLocalAdminSession(null)
   setState({
     url,
     anonKey,
@@ -209,8 +251,9 @@ export async function saveCloudConfig(rawUrl: string, rawAnonKey: string): Promi
     configured: true,
     session: null,
     isAdmin: false,
+    adminMode: 'none',
     error: null,
-    notice: 'Supabase 클라우드 연결이 확인되어 저장되었습니다.',
+    notice: 'Supabase 클라우드 연결이 확인되어 저장되었습니다. 관리자 ID(master)로 로그인하세요.',
   })
   await pullFromCloud()
 }
@@ -222,19 +265,25 @@ export function clearCloudConfig() {
     /* ignore */
   }
   saveSession(null)
+  saveLocalAdminSession(null)
   const resolved = resolveCfg()
+  const configured = Boolean(resolved.url && resolved.anonKey)
   setState({
     url: resolved.url,
     anonKey: resolved.anonKey,
     fromEnv: resolved.fromEnv,
-    configured: Boolean(resolved.url && resolved.anonKey),
+    configured,
     session: null,
     isAdmin: false,
+    adminMode: 'none',
     syncStatus: 'idle',
     mixSheets: [],
     error: null,
     notice: '로컬 클라우드 연결 설정이 초기화되었습니다.',
   })
+  if (!configured) {
+    void listLocalSheets().then((sheets) => setState({ mixSheets: sheets }))
+  }
 }
 
 async function verifyAdminRow(accessToken: string, userId: string): Promise<{ displayName: string; role: string } | null> {
@@ -254,7 +303,7 @@ async function verifyAdminRow(accessToken: string, userId: string): Promise<{ di
 /** 토큰 만료 임박 시 자동 갱신 */
 async function ensureFreshToken(): Promise<string> {
   const s = state.session
-  if (!state.configured || !s) throw new Error('관리자 로그인이 필요합니다.')
+  if (!state.configured || !s || s.mode !== 'cloud') throw new Error('클라우드 관리자 로그인이 필요합니다.')
 
   if (Date.now() < s.expiresAt - 60_000) {
     return s.accessToken
@@ -270,14 +319,13 @@ async function ensureFreshToken(): Promise<string> {
   })
   if (!res.ok) {
     saveSession(null)
-    setState({ session: null, isAdmin: false, error: '관리자 세션이 만료되었습니다. 다시 로그인하세요.' })
+    setState({ session: null, isAdmin: false, adminMode: 'none', error: '관리자 세션이 만료되었습니다. 다시 로그인하세요.' })
     throw new Error('관리자 세션이 만료되었습니다. 다시 로그인하세요.')
   }
   const data = (await res.json()) as {
     access_token: string
     refresh_token: string
     expires_in: number
-    user?: { id: string; email?: string }
   }
   const next: AdminSession = {
     ...s,
@@ -290,15 +338,55 @@ async function ensureFreshToken(): Promise<string> {
   return next.accessToken
 }
 
-/** 관리자 이메일/비밀번호 로그인 (Supabase Auth + smc_admins 화이트리스트 검증) */
-export async function signInAdmin(email: string, password: string): Promise<AdminSession> {
+/**
+ * 관리자 ID/비밀번호 로그인
+ * - Supabase 연결 시: ID에 '@'가 없으면 자동으로 '@smc.local'을 붙여 (예: master -> master@smc.local)
+ *   Supabase Auth + smc_admins 서버 검증 수행 (클라이언트 우회 불가)
+ * - Supabase 미연결(단독 실행/오프라인) 시: ID 'master' 계정으로 로컬 관리자 모드 활성화
+ */
+export async function signInAdmin(idOrEmail: string, password: string): Promise<AdminSession> {
+  const rawId = idOrEmail.trim()
+  if (!rawId || !password) {
+    throw new Error('관리자 ID와 비밀번호를 모두 입력하세요.')
+  }
+
+  // 1) Supabase 미연결 상태: 로컬 관리자 모드 인증
   if (!state.configured) {
-    throw new Error('먼저 클라우드 서버(Supabase) 연결을 설정하세요.')
+    const normalizedId = rawId.toLowerCase()
+    const validId = normalizedId === DEFAULT_ADMIN_ID || normalizedId === `${DEFAULT_ADMIN_ID}@${ADMIN_EMAIL_DOMAIN}`
+    if (!validId || password !== DEFAULT_ADMIN_PASS) {
+      const msg = '관리자 ID 또는 비밀번호가 올바르지 않습니다.'
+      setState({ error: msg })
+      throw new Error(msg)
+    }
+    const localSession: AdminSession = {
+      accessToken: '',
+      refreshToken: '',
+      expiresAt: Date.now() + 12 * 3600_000, // 12시간 유지
+      userId: 'local-master',
+      email: `${DEFAULT_ADMIN_ID}@${ADMIN_EMAIL_DOMAIN}`,
+      displayName: `관리자 (${DEFAULT_ADMIN_ID})`,
+      role: 'admin',
+      mode: 'local',
+    }
+    saveLocalAdminSession(localSession)
+    const localSheets = await listLocalSheets()
+    setState({
+      session: localSession,
+      isAdmin: true,
+      adminMode: 'local',
+      mixSheets: localSheets,
+      error: null,
+      notice: `관리자(${DEFAULT_ADMIN_ID})로 로그인되었습니다. (로컬 모드 · 전사 온라인 동기화는 Supabase 연결 시 활성화)`,
+    })
+    if (!getDB().user.trim()) {
+      update((d) => ({ ...d, user: localSession.displayName }))
+    }
+    return localSession
   }
-  const cleanEmail = email.trim()
-  if (!cleanEmail || !password) {
-    throw new Error('이메일과 비밀번호를 모두 입력하세요.')
-  }
+
+  // 2) Supabase 연결 상태: 서버 Auth + smc_admins 화이트리스트 검증
+  const email = rawId.includes('@') ? rawId : `${rawId.toLowerCase()}@${ADMIN_EMAIL_DOMAIN}`
 
   const res = await fetch(`${state.url}/auth/v1/token?grant_type=password`, {
     method: 'POST',
@@ -306,7 +394,7 @@ export async function signInAdmin(email: string, password: string): Promise<Admi
       apikey: state.anonKey,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ email: cleanEmail, password }),
+    body: JSON.stringify({ email, password }),
   })
   if (!res.ok) {
     const msg = await parseError(res)
@@ -323,13 +411,12 @@ export async function signInAdmin(email: string, password: string): Promise<Admi
 
   const adminRow = await verifyAdminRow(data.access_token, data.user.id)
   if (!adminRow) {
-    // 일반/미등록 계정이면 즉시 로그아웃 처리
     await fetch(`${state.url}/auth/v1/logout`, {
       method: 'POST',
       headers: headers(data.access_token),
     }).catch(() => {})
     const msg = '등록된 관리자 계정이 아닙니다. Supabase의 smc_admins 테이블에 등록된 계정만 로그인할 수 있습니다.'
-    setState({ error: msg, session: null, isAdmin: false })
+    setState({ error: msg, session: null, isAdmin: false, adminMode: 'none' })
     throw new Error(msg)
   }
 
@@ -338,21 +425,22 @@ export async function signInAdmin(email: string, password: string): Promise<Admi
     refreshToken: data.refresh_token,
     expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
     userId: data.user.id,
-    email: data.user.email || cleanEmail,
+    email: data.user.email || email,
     displayName: adminRow.displayName,
     role: adminRow.role,
+    mode: 'cloud',
   }
   saveSession(session)
+  saveLocalAdminSession(null)
   setState({
     session,
     isAdmin: true,
+    adminMode: 'cloud',
     error: null,
-    notice: `관리자(${session.displayName})로 로그인되었습니다.`,
+    notice: `관리자(${session.displayName})로 온라인 로그인되었습니다.`,
   })
 
-  // 작업자 이름이 비어있거나 기본값이면 관리자 이름으로 동기화
-  const curUser = getDB().user.trim()
-  if (!curUser) {
+  if (!getDB().user.trim()) {
     update((d) => ({ ...d, user: session.displayName }))
   }
 
@@ -362,7 +450,7 @@ export async function signInAdmin(email: string, password: string): Promise<Admi
 
 /** 관리자 로그아웃 */
 export async function signOutAdmin(): Promise<void> {
-  const token = state.session?.accessToken
+  const token = state.session?.mode === 'cloud' ? state.session.accessToken : ''
   if (state.configured && token) {
     await fetch(`${state.url}/auth/v1/logout`, {
       method: 'POST',
@@ -370,9 +458,11 @@ export async function signOutAdmin(): Promise<void> {
     }).catch(() => {})
   }
   saveSession(null)
+  saveLocalAdminSession(null)
   setState({
     session: null,
     isAdmin: false,
+    adminMode: 'none',
     pendingPublish: false,
     error: null,
     notice: '관리자 로그아웃 되었습니다. (작업자 모드로 전환)',
@@ -381,12 +471,16 @@ export async function signOutAdmin(): Promise<void> {
 
 /** 클라우드에서 최신 마스터 데이터 · 배합지시서 파일함 · 현장 실적 불러오기 */
 export async function pullFromCloud(): Promise<boolean> {
-  if (!state.configured) return false
-  if (state.pendingPublish) return false // 관리자 저장 직전 충돌 방지
+  if (!state.configured) {
+    const localSheets = await listLocalSheets()
+    setState({ mixSheets: localSheets })
+    return false
+  }
+  if (state.pendingPublish) return false
 
   setState({ syncStatus: 'syncing', error: null })
   try {
-    const token = state.session ? await ensureFreshToken().catch(() => undefined) : undefined
+    const token = state.session?.mode === 'cloud' ? await ensureFreshToken().catch(() => undefined) : undefined
     const h = headers(token)
 
     const [masterRes, sheetsRes, fieldRes] = await Promise.all([
@@ -438,8 +532,8 @@ export async function publishMasterToCloud(reason?: string): Promise<boolean> {
     setState({ pendingPublish: false })
     return false
   }
-  if (!state.isAdmin || !state.session) {
-    setState({ pendingPublish: false, error: '관리자 로그인 상태에서만 온라인 게시가 가능합니다.' })
+  if (!state.isAdmin || !state.session || state.session.mode !== 'cloud') {
+    setState({ pendingPublish: false, error: '온라인 관리자 로그인 상태에서만 클라우드 게시가 가능합니다.' })
     return false
   }
 
@@ -494,7 +588,7 @@ export async function publishMasterToCloud(reason?: string): Promise<boolean> {
 let publishTimer: ReturnType<typeof setTimeout> | null = null
 
 export function scheduleMasterPublish(reason?: string) {
-  if (!state.configured || !state.isAdmin) return
+  if (!state.configured || !state.isAdmin || state.adminMode !== 'cloud') return
   setState({ pendingPublish: true })
   if (publishTimer) clearTimeout(publishTimer)
   publishTimer = setTimeout(() => {
@@ -520,7 +614,7 @@ export function scheduleFieldSync(
     setTimeout(async () => {
       fieldTimers.delete(id)
       try {
-        const token = state.session ? await ensureFreshToken().catch(() => undefined) : undefined
+        const token = state.session?.mode === 'cloud' ? await ensureFreshToken().catch(() => undefined) : undefined
         const res = await fetch(`${state.url}/rest/v1/smc_field_records`, {
           method: 'POST',
           headers: headers(token, {
@@ -566,6 +660,9 @@ function guessMime(file: File, ext: string): string {
 }
 
 export function getMixSheetUrl(storagePath: string): string {
+  if (storagePath.startsWith('local://')) {
+    return getLocalSheetUrl(storagePath)
+  }
   if (!state.url) return ''
   const encoded = storagePath
     .split('/')
@@ -574,7 +671,14 @@ export function getMixSheetUrl(storagePath: string): string {
   return `${state.url}/storage/v1/object/public/mix-sheets/${encoded}`
 }
 
-/** 관리자 전용: 배합지시서 외부 파일(PDF·이미지·엑셀) 온라인 업로드 */
+function sortMixSheets(list: CloudMixSheet[]): CloudMixSheet[] {
+  return [...list].sort((a, b) => {
+    if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1
+    return b.uploaded_at.localeCompare(a.uploaded_at)
+  })
+}
+
+/** 관리자 전용: 배합지시서 외부 파일(PDF·이미지·엑셀) 업로드 (클라우드 또는 로컬 IndexedDB) */
 export async function uploadMixSheetFile(
   file: File,
   meta: {
@@ -587,7 +691,6 @@ export async function uploadMixSheetFile(
     is_pinned: boolean
   },
 ): Promise<CloudMixSheet> {
-  if (!state.configured) throw new Error('Supabase 클라우드가 연결되지 않았습니다.')
   if (!state.isAdmin || !state.session) throw new Error('관리자 로그인 후 업로드할 수 있습니다.')
 
   const ext = getFileExt(file.name)
@@ -598,12 +701,35 @@ export async function uploadMixSheetFile(
     throw new Error('파일 크기는 최대 20MB까지 업로드할 수 있습니다.')
   }
 
+  const mime = guessMime(file, ext)
+  const uploader = state.session.displayName || state.session.email
+
+  // 로컬 모드 (Supabase 미연결 시 브라우저 IndexedDB 저장)
+  if (!state.configured) {
+    const row = await saveLocalSheet(file, {
+      title: meta.title.trim() || file.name,
+      mix_no: meta.mix_no.trim(),
+      recipe_name: meta.recipe_name.trim(),
+      work_date: meta.work_date,
+      batches: meta.batches || 1,
+      note: meta.note.trim(),
+      is_pinned: meta.is_pinned,
+      uploaded_by: uploader,
+      mime,
+    })
+    update((d) => d, { action: '배합지시서 파일 등록(로컬)', detail: `${row.title} (${file.name})` })
+    setState({
+      mixSheets: sortMixSheets([row, ...state.mixSheets]),
+      notice: `배합지시서 「${row.title}」이(가) 등록되었습니다. (로컬 저장 · 전사 공유는 Supabase 연결 시 자동 적용)`,
+    })
+    return row
+  }
+
+  // 클라우드 모드 (Supabase Storage + smc_mix_sheets DB)
   const token = await ensureFreshToken()
   const rand = Math.random().toString(36).slice(2, 8)
   const storagePath = `sheets/${Date.now()}-${rand}.${ext}`
-  const mime = guessMime(file, ext)
 
-  // 1) Storage 버킷 업로드
   const upRes = await fetch(`${state.url}/storage/v1/object/mix-sheets/${storagePath}`, {
     method: 'POST',
     headers: headers(token, {
@@ -616,8 +742,6 @@ export async function uploadMixSheetFile(
     throw new Error(`파일 업로드 실패: ${await parseError(upRes)}`)
   }
 
-  // 2) 메타데이터 DB 등록
-  const uploader = state.session.displayName || state.session.email
   const dbRes = await fetch(`${state.url}/rest/v1/smc_mix_sheets`, {
     method: 'POST',
     headers: headers(token, {
@@ -641,7 +765,6 @@ export async function uploadMixSheetFile(
   })
 
   if (!dbRes.ok) {
-    // DB 저장 실패 시 스토리지 롤백
     await fetch(`${state.url}/storage/v1/object/mix-sheets/${storagePath}`, {
       method: 'DELETE',
       headers: headers(token),
@@ -661,19 +784,24 @@ export async function uploadMixSheetFile(
   return row
 }
 
-function sortMixSheets(list: CloudMixSheet[]): CloudMixSheet[] {
-  return [...list].sort((a, b) => {
-    if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1
-    return b.uploaded_at.localeCompare(a.uploaded_at)
-  })
-}
-
 /** 관리자 전용: 배합지시서 파일 메타데이터(제목·고정·메모 등) 수정 */
 export async function updateMixSheetMeta(
   id: string,
   patch: Partial<Pick<CloudMixSheet, 'title' | 'mix_no' | 'recipe_name' | 'work_date' | 'batches' | 'note' | 'is_pinned'>>,
 ): Promise<void> {
-  if (!state.configured || !state.isAdmin) throw new Error('관리자 권한이 필요합니다.')
+  if (!state.isAdmin) throw new Error('관리자 권한이 필요합니다.')
+
+  if (!state.configured) {
+    const updated = await updateLocalSheet(id, patch)
+    if (updated) {
+      setState({
+        mixSheets: sortMixSheets(state.mixSheets.map((s) => (s.id === id ? updated : s))),
+        notice: `배합지시서 「${updated.title}」 정보가 수정되었습니다.`,
+      })
+    }
+    return
+  }
+
   const token = await ensureFreshToken()
   const res = await fetch(`${state.url}/rest/v1/smc_mix_sheets?id=eq.${encodeURIComponent(id)}`, {
     method: 'PATCH',
@@ -694,9 +822,20 @@ export async function updateMixSheetMeta(
   }
 }
 
-/** 관리자 전용: 배합지시서 파일 삭제 (Storage + DB 동시 삭제) */
+/** 관리자 전용: 배합지시서 파일 삭제 */
 export async function deleteMixSheetFile(sheet: CloudMixSheet): Promise<void> {
-  if (!state.configured || !state.isAdmin) throw new Error('관리자 권한이 필요합니다.')
+  if (!state.isAdmin) throw new Error('관리자 권한이 필요합니다.')
+
+  if (!state.configured || sheet.storage_path.startsWith('local://')) {
+    await deleteLocalSheet(sheet.id)
+    update((d) => d, { action: '배합지시서 파일 삭제(로컬)', detail: `${sheet.title} (${sheet.file_name})` })
+    setState({
+      mixSheets: state.mixSheets.filter((s) => s.id !== sheet.id),
+      notice: `배합지시서 「${sheet.title}」이(가) 삭제되었습니다.`,
+    })
+    return
+  }
+
   const token = await ensureFreshToken()
 
   const dbRes = await fetch(`${state.url}/rest/v1/smc_mix_sheets?id=eq.${encodeURIComponent(sheet.id)}`, {
@@ -705,7 +844,6 @@ export async function deleteMixSheetFile(sheet: CloudMixSheet): Promise<void> {
   })
   if (!dbRes.ok) throw new Error(await parseError(dbRes))
 
-  // 스토리지 파일 삭제 (이미 없는 경우 무시)
   await fetch(`${state.url}/storage/v1/object/mix-sheets/${sheet.storage_path}`, {
     method: 'DELETE',
     headers: headers(token),
@@ -721,7 +859,7 @@ export async function deleteMixSheetFile(sheet: CloudMixSheet): Promise<void> {
 let bootDone = false
 let pollHandle: ReturnType<typeof setInterval> | null = null
 
-/** 앱 시작 시 세션 복구 + 초기 클라우드 동기화 + 45초 주기 자동 새로고침 */
+/** 앱 시작 시 세션 복구 + 초기 동기화 + 45초 주기 자동 새로고침 */
 export function initCloudSync() {
   if (bootDone) return
   bootDone = true
@@ -731,11 +869,13 @@ export function initCloudSync() {
     onFieldChanged: (id, recordType, payload, worker) => scheduleFieldSync(id, recordType, payload, worker),
   })
 
-  if (!state.configured) return
+  if (!state.configured) {
+    void listLocalSheets().then((sheets) => setState({ mixSheets: sheets }))
+    return
+  }
 
   void (async () => {
-    // 저장된 관리자 세션이 있다면 서버에서 관리자 여부 재검증
-    if (state.session) {
+    if (state.session && state.session.mode === 'cloud') {
       try {
         const token = await ensureFreshToken()
         const adminRow = await verifyAdminRow(token, state.session.userId)
@@ -744,16 +884,17 @@ export function initCloudSync() {
             ...state.session,
             displayName: adminRow.displayName,
             role: adminRow.role,
+            mode: 'cloud',
           }
           saveSession(updated)
-          setState({ session: updated, isAdmin: true })
+          setState({ session: updated, isAdmin: true, adminMode: 'cloud' })
         } else {
           saveSession(null)
-          setState({ session: null, isAdmin: false })
+          setState({ session: null, isAdmin: false, adminMode: 'none' })
         }
       } catch {
         saveSession(null)
-        setState({ session: null, isAdmin: false })
+        setState({ session: null, isAdmin: false, adminMode: 'none' })
       }
     }
     await pullFromCloud()

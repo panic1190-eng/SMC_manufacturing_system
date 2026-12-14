@@ -142,7 +142,7 @@ export default function Rules() {
 
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           {!isAdmin ? (
-            <button className="btn pri" onClick={() => openLoginModal(cloud.configured ? 'login' : 'config')}>
+            <button className="btn pri" onClick={() => openLoginModal('login')}>
               🛡️ 관리자 로그인
             </button>
           ) : (

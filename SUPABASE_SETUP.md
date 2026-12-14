@@ -20,16 +20,17 @@
 
 ---
 
-## 3단계: 관리자 계정 생성 및 권한 부여
+## 3단계: 관리자 계정 생성 및 권한 부여 (로그인 ID: `master`)
 1. Supabase 좌측 메뉴 **Authentication** → **Users** → **Add user** → **Create new user**
-2. 관리자용 **Email**과 **Password** 입력 후 **Auto Confirm User** 체크하여 생성
+2. **Email**에 `master@smc.local`, **Password**에 관리자 비밀번호 입력 후 **Auto Confirm User** 체크하여 생성
+   - 로그인 화면에서는 **`master`**만 입력하면 자동으로 `master@smc.local`로 인증됩니다.
    - *(보안 팁)* **Authentication → Sign In / Providers → Email**에서 **Allow new users to sign up**을 꺼두면 외부인이 임의로 가입할 수 없습니다.
-3. 다시 **SQL Editor**에서 아래 SQL을 실행해 해당 계정을 관리자로 등록합니다(이메일/이름 변경):
+3. 다시 **SQL Editor**에서 아래 SQL을 실행해 해당 계정을 관리자로 등록합니다:
    ```sql
    insert into public.smc_admins (user_id, email, display_name)
-   select id, email, '기술연구소장'
+   select id, email, '관리자 (master)'
    from auth.users
-   where email = 'admin@company.com'
+   where email = 'master@smc.local'
    on conflict (user_id) do update set display_name = excluded.display_name;
    ```
 

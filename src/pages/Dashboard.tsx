@@ -245,7 +245,7 @@ export default function Dashboard() {
               🚀 영업 시연용 샘플 데이터 원클릭 생성
             </button>
           ) : (
-            <button className="btn pri" onClick={() => openLoginModal(cloud.configured ? 'login' : 'config')}>
+            <button className="btn pri" onClick={() => openLoginModal('login')}>
               🛡️ 관리자 로그인 (수정·지시서 업로드)
             </button>
           )}

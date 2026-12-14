@@ -226,15 +226,15 @@ create policy "mix_sheets_admin_delete"
   using (bucket_id = 'mix-sheets' and public.is_smc_admin());
 
 -- ============================================================================
--- [마지막 단계] 관리자 계정 등록 예시
--- 1) Supabase Dashboard > Authentication > Users > Add user 로 관리자 이메일/비밀번호 생성
---    ("Auto Confirm User" 체크 권장, Authentication > Providers > Email에서
---     일반 사용자 자유 가입이 필요 없다면 "Enable Signups"를 꺼두시면 더욱 안전합니다)
--- 2) 아래 SQL에서 이메일과 이름을 본인 계정으로 바꿔 실행하세요:
+-- [마지막 단계] 관리자 계정 등록 예시 (로그인 화면에서 ID 'master' 입력 시 자동으로 master@smc.local 매핑)
+-- 1) Supabase Dashboard > Authentication > Users > Add user 로
+--    Email: master@smc.local / 원하시는 비밀번호 생성 ("Auto Confirm User" 체크)
+--    (Authentication > Providers > Email에서 "Enable Signups"를 꺼두시면 더욱 안전합니다)
+-- 2) 아래 SQL을 실행하여 해당 계정을 관리자로 등록하세요:
 --
 -- insert into public.smc_admins (user_id, email, display_name)
--- select id, email, '기술연구소장'
+-- select id, email, '관리자 (master)'
 -- from auth.users
--- where email = 'admin@company.com'
+-- where email = 'master@smc.local'
 -- on conflict (user_id) do update set display_name = excluded.display_name;
 -- ============================================================================
