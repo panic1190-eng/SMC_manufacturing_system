@@ -4,8 +4,19 @@ import { update, updateField, uid, useDB } from '../store'
 import { deleteFieldRecord, scheduleFieldSync, useIsAdmin } from '../cloud'
 import { download, fmt, matLabel, matOf, nextLotNo, recipeName, today } from '../util'
 import { glassFraction, scaleRecipe } from '../engine/calc'
-import type { DB, ProductionRun, Roll } from '../types'
+import type { DB, ProductionRun, ProductionUnit, Roll } from '../types'
 import { APP_VERSION } from '../App'
+
+const unitOf = (u?: ProductionUnit): ProductionUnit => (u === 'crate' ? 'crate' : 'roll')
+const unitLabelOf = (u?: ProductionUnit): string => (u === 'crate' ? '크레이트' : '롤')
+
+function formatQtySummary(runs: ProductionRun[]): string {
+  const rolls = runs.reduce((s, r) => s + (unitOf(r.unit) === 'roll' ? r.rolls.length : 0), 0)
+  const crates = runs.reduce((s, r) => s + (unitOf(r.unit) === 'crate' ? r.rolls.length : 0), 0)
+  if (rolls > 0 && crates > 0) return `${rolls} 롤 · ${crates} 크레이트`
+  if (crates > 0) return `${crates} 크레이트`
+  return `${rolls} 롤`
+}
 
 const VISC_LABELS = ['초기', '5분', '10분', '15분', '20분', '25분']
 const PRESHIP: [string, string, string][] = [
@@ -17,6 +28,7 @@ const PRESHIP: [string, string, string][] = [
 ]
 
 interface ScannedRunData {
+  unit?: ProductionUnit
   tempC?: number
   humidity?: number
   weather?: string
@@ -91,6 +103,7 @@ async function runVisionOCR(
 
 반환할 JSON 스키마:
 {
+  "unit": "roll" | "crate" (생산수량 단위: 롤이면 "roll", 크레이트면 "crate", 불명확하면 "roll"),
   "tempC": 숫자(온도 ℃, 없으면 0),
   "humidity": 숫자(습도 %, 없으면 0),
   "weather": "맑음" | "흐림" | "비" | "눈",
@@ -234,6 +247,7 @@ export default function Production() {
   const [createProdCode, setCreateProdCode] = useState<string>('')
   const [settingId, setSettingId] = useState('')
   const [date, setDate] = useState(today())
+  const [createUnit, setCreateUnit] = useState<ProductionUnit>('roll')
   const [sampleTotal, setSampleTotal] = useState(0)
   const [samplePaste, setSamplePaste] = useState(0)
 
@@ -274,6 +288,7 @@ export default function Production() {
     const prodCode = createProdCode || chosenProduct?.code || ''
     const r: ProductionRun = {
       id: uid('g'), date, productCode: prodCode, lotNo: nextLotNo(db, date), mixOrderId: mix.id, settingRunId: settingId,
+      unit: createUnit,
       tempC: 0, humidity: 0, weather: '맑음', workers: 6, downtime: '', rolls: [],
       matLots: {}, actualUse: Object.fromEntries(mix.lines.map((l) => [l.materialId, l.actualKg ?? l.planKg])),
       viscosity: VISC_LABELS.map((label) => ({ label, ps: 0, tempC: 0 })),
@@ -349,7 +364,7 @@ export default function Production() {
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]))
   }, [filteredRuns])
 
-  const totalRolls = filteredRuns.reduce((s, r) => s + r.rolls.length, 0)
+  const totalQtyLabel = formatQtySummary(filteredRuns)
   const totalNetKg = filteredRuns.reduce((s, r) => s + r.rolls.reduce((rs, x) => rs + x.netKg, 0), 0)
   const totalGrossKg = filteredRuns.reduce((s, r) => s + r.rolls.reduce((rs, x) => rs + x.grossKg, 0), 0)
   const closedCount = filteredRuns.filter((r) => r.status === 'closed').length
@@ -378,7 +393,7 @@ export default function Production() {
 
   const exportRunsCsv = () => {
     const esc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const header = ['생산일', '품목명', '품목코드', 'LOT NO', '배합지시서', '상태', '롤 수', '총중량(kg)', '실중량(kg)', '온도(℃)', '습도(%)', '작업인원', '특이사항']
+    const header = ['생산일', '품목명', '품목코드', 'LOT NO', '배합지시서', '상태', '생산수량', '생산단위', '총중량(kg)', '실중량(kg)', '온도(℃)', '습도(%)', '작업인원', '특이사항']
     const rows = filteredRuns.map((r) => {
       const mixNo = db.mixOrders.find((m) => m.id === r.mixOrderId)?.no ?? ''
       const pName = db.products.find((p) => p.code === r.productCode)?.name ?? r.productCode
@@ -392,6 +407,7 @@ export default function Production() {
         mixNo,
         r.status === 'closed' ? '마감' : '작성 중',
         r.rolls.length,
+        unitLabelOf(r.unit),
         gross.toFixed(1),
         net.toFixed(1),
         r.tempC,
@@ -444,6 +460,7 @@ export default function Production() {
       targetRun.id,
       (r) => ({
         ...r,
+        unit: data.unit ?? r.unit,
         tempC: data.tempC ?? r.tempC,
         humidity: data.humidity ?? r.humidity,
         weather: data.weather || r.weather,
@@ -481,7 +498,7 @@ export default function Production() {
         preShip: { ...r.preShip, ...(data.preShip ?? {}) },
         notes: data.notes ?? r.notes,
       }),
-      { action: '생산일지 스캔 반영', detail: `${targetRun.lotNo} (롤 ${data.rolls?.length ?? 0}개 및 공정 데이터 자동 입력)` },
+      { action: '생산일지 스캔 반영', detail: `${targetRun.lotNo} (${unitLabelOf(data.unit ?? targetRun.unit)} ${data.rolls?.length ?? 0}개 및 공정 데이터 자동 입력)` },
     )
     setScanOpen(false)
     setScanned(null)
@@ -508,6 +525,8 @@ export default function Production() {
       : []
 
   const isBlankPrint = printMode === 'blank' || !run
+  const printUnit = run ? unitOf(run.unit) : createUnit
+  const printUnitLabel = unitLabelOf(printUnit)
 
   return (
     <>
@@ -581,7 +600,14 @@ export default function Production() {
                 </Field>
                 <Field label="생산일"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
               </div>
-              <div className="row" style={{ marginTop: 10 }}>
+              <div className="row" style={{ marginTop: 10, flexWrap: 'wrap', gap: 10 }}>
+                <div className="row" style={{ gap: 6 }}>
+                  <span className="mute" style={{ fontSize: 12, fontWeight: 700 }}>생산수량 단위:</span>
+                  <div className="seg-tabs">
+                    <button className={createUnit === 'roll' ? 'on' : ''} onClick={() => setCreateUnit('roll')}>롤</button>
+                    <button className={createUnit === 'crate' ? 'on' : ''} onClick={() => setCreateUnit('crate')}>크레이트</button>
+                  </div>
+                </div>
                 <button className="btn pri" onClick={() => create(false)}>+ 새 생산일지 작성 시작</button>
                 <span className="mute" style={{ fontSize: 12 }}>※ 작성 내용은 입력 즉시 날짜별·품목별로 자동 저장됩니다 (클라우드 연결 시 실시간 동기화).</span>
               </div>
@@ -669,8 +695,8 @@ export default function Production() {
               <span>조회된 생산일지 (마감 {closedCount} / 작성중 {filteredRuns.length - closedCount})</span>
             </div>
             <div className="kpi">
-              <b>{totalRolls} 롤</b>
-              <span>조회 기간 총 생산 롤 수</span>
+              <b>{totalQtyLabel}</b>
+              <span>조회 기간 총 생산수량 (롤 / 크레이트)</span>
             </div>
             <div className="kpi">
               <b>{fmt(totalNetKg, 1)} kg</b>
@@ -695,7 +721,7 @@ export default function Production() {
                         <th>품목</th>
                         <th>LOT NO</th>
                         <th>배합지시서</th>
-                        <th className="r">롤 수</th>
+                        <th className="r">생산수량</th>
                         <th className="r">실중량 (kg)</th>
                         <th>상태</th>
                         <th>작업</th>
@@ -714,7 +740,7 @@ export default function Production() {
                             </td>
                             <td><b>{r.lotNo}</b></td>
                             <td className="mute" style={{ fontSize: 12 }}>{mixNo}</td>
-                            <td className="r">{r.rolls.length}</td>
+                            <td className="r"><b>{r.rolls.length}</b> <span className="mute">{unitLabelOf(r.unit)}</span></td>
                             <td className="r"><b>{fmt(netKg, 1)}</b></td>
                             <td><Badge kind={r.status === 'closed' ? 'ok' : 'info'}>{r.status === 'closed' ? '마감' : '작성 중'}</Badge></td>
                             <td>
@@ -744,7 +770,6 @@ export default function Production() {
                 return (
                   <div style={{ display: 'grid', gap: 14 }}>
                     {groupedByDate.map(([day, list]) => {
-                      const dayRolls = list.reduce((s, r) => s + r.rolls.length, 0)
                       const dayNet = list.reduce((s, r) => s + r.rolls.reduce((rs, x) => rs + x.netKg, 0), 0)
                       return (
                         <div key={day} style={{ border: '1px solid var(--line-strong)', borderRadius: 10, overflow: 'hidden' }}>
@@ -752,7 +777,7 @@ export default function Production() {
                             <b style={{ color: '#1e3a8a', fontSize: 14 }}>📅 {day}</b>
                             <div className="row" style={{ fontSize: 12.5 }}>
                               <Badge kind="info">{list.length}건</Badge>
-                              <Badge kind="mute">{dayRolls}롤</Badge>
+                              <Badge kind="mute">{formatQtySummary(list)}</Badge>
                               <Badge kind="ok">실중량 {fmt(dayNet, 1)} kg</Badge>
                             </div>
                           </div>
@@ -767,7 +792,6 @@ export default function Production() {
               return (
                 <div style={{ display: 'grid', gap: 14 }}>
                   {groupedByProduct.map(([code, list]) => {
-                    const pRolls = list.reduce((s, r) => s + r.rolls.length, 0)
                     const pNet = list.reduce((s, r) => s + r.rolls.reduce((rs, x) => rs + x.netKg, 0), 0)
                     return (
                       <div key={code} style={{ border: '1px solid var(--line-strong)', borderRadius: 10, overflow: 'hidden' }}>
@@ -775,7 +799,7 @@ export default function Production() {
                           <b style={{ color: '#166534', fontSize: 14 }}>📦 {productLabelOf(code)}</b>
                           <div className="row" style={{ fontSize: 12.5 }}>
                             <Badge kind="info">{list.length}건</Badge>
-                            <Badge kind="mute">{pRolls}롤</Badge>
+                            <Badge kind="mute">{formatQtySummary(list)}</Badge>
                             <Badge kind="ok">누적 실중량 {fmt(pNet, 1)} kg ({fmt(pNet / 1000, 2)}톤)</Badge>
                           </div>
                         </div>
@@ -950,7 +974,7 @@ export default function Production() {
                       <div className="grid g4" style={{ marginBottom: 10 }}>
                         <div className="kpi"><b>{scanned.tempC ?? '-'} ℃ / {scanned.humidity ?? '-'} %</b><span>온도 / 습도 ({scanned.weather || '맑음'})</span></div>
                         <div className="kpi"><b>{scanned.viscosity?.[0]?.ps ?? '-'} → {scanned.viscosity?.[5]?.ps ?? '-'} PS</b><span>점도 (초기 → 25분)</span></div>
-                        <div className="kpi"><b>{scanned.rolls?.length ?? 0} 롤</b><span>인식된 생산 롤 수</span></div>
+                        <div className="kpi"><b>{scanned.rolls?.length ?? 0} {unitLabelOf(scanned.unit ?? run.unit)}</b><span>인식된 생산수량</span></div>
                         <div className="kpi"><b>{fmt((scanned.rolls ?? []).reduce((s, r) => s + (r.netKg ?? 0), 0), 1)} kg</b><span>인식된 실중량 합계</span></div>
                       </div>
                       <div className="mute" style={{ fontSize: 12.5, marginBottom: 12 }}>
@@ -976,6 +1000,8 @@ export default function Production() {
           const recipe = db.recipes.find((r) => r.id === mix?.recipeId)
           const st = db.settingRuns.find((s) => s.id === run.settingRunId)
           const locked = run.status === 'closed'
+          const runUnit = unitOf(run.unit)
+          const runUnitLabel = unitLabelOf(run.unit)
           const P = (fn: (r: ProductionRun) => ProductionRun) => patch(run.id, fn)
           const netSum = run.rolls.reduce((s, x) => s + x.netKg, 0)
           const grossSum = run.rolls.reduce((s, x) => s + x.grossKg, 0)
@@ -1007,7 +1033,7 @@ export default function Production() {
               ...d,
               runs: d.runs.map((r) => (r.id === run.id ? closedRun : r)),
               lots: [...d.lots, newLot],
-            }), { action: '생산일지 마감', detail: `${run.lotNo} 실중량 ${fmt(netSum, 1)}kg` })
+            }), { action: '생산일지 마감', detail: `${run.lotNo} (${run.rolls.length} ${runUnitLabel} · 실중량 ${fmt(netSum, 1)}kg)` })
             scheduleFieldSync(`run:${closedRun.id}`, 'prod_run', closedRun, db.user || '(작업자)')
             scheduleFieldSync(`lot:${newLot.id}`, 'sheet_lot', newLot, db.user || '(작업자)')
           }
@@ -1104,11 +1130,34 @@ export default function Production() {
                 </div>
               </Card>
 
-              <Card title="롤별 생산 기록" right={!locked && <button className="btn pri" onClick={addRoll}>롤 추가 (설정값 자동 입력)</button>}>
+              <Card
+                title={`생산수량 기록 (${runUnitLabel}별)`}
+                right={
+                  <div className="row" style={{ gap: 8 }}>
+                    <div className="seg-tabs">
+                      <button
+                        className={runUnit === 'roll' ? 'on' : ''}
+                        disabled={locked}
+                        onClick={() => P((r) => ({ ...r, unit: 'roll' }))}
+                      >
+                        롤
+                      </button>
+                      <button
+                        className={runUnit === 'crate' ? 'on' : ''}
+                        disabled={locked}
+                        onClick={() => P((r) => ({ ...r, unit: 'crate' }))}
+                      >
+                        크레이트
+                      </button>
+                    </div>
+                    {!locked && <button className="btn pri" onClick={addRoll}>+ {runUnitLabel} 추가 (설정값 자동 입력)</button>}
+                  </div>
+                }
+              >
                 <div className="scroll">
                   <table>
                     <thead>
-                      <tr><th>No</th><th className="r">폭 (mm)</th><th className="r">속도</th><th className="r">D/B 1</th><th className="r">D/B 2</th><th className="r">컷터1</th><th className="r">컷터2</th><th className="r">단중</th><th className="r">두께</th><th className="r">함침 %</th><th className="r">총중량</th><th className="r">실중량</th><th className="r">말기점도</th><th>판정</th><th>비고</th><th></th></tr>
+                      <tr><th>{runUnitLabel} 번호</th><th className="r">폭 (mm)</th><th className="r">속도</th><th className="r">D/B 1</th><th className="r">D/B 2</th><th className="r">컷터1</th><th className="r">컷터2</th><th className="r">단중</th><th className="r">두께</th><th className="r">함침 %</th><th className="r">총중량</th><th className="r">실중량</th><th className="r">말기점도</th><th>판정</th><th>비고</th><th></th></tr>
                     </thead>
                     <tbody>
                       {run.rolls.map((x, i) => {
@@ -1129,6 +1178,7 @@ export default function Production() {
                   </table>
                 </div>
                 <div className="grid g4" style={{ marginTop: 10 }}>
+                  <div className="kpi hot"><b>{run.rolls.length} {runUnitLabel}</b><span>생산수량 ({runUnitLabel})</span></div>
                   <div className="kpi"><b>{fmt(grossSum, 1)} kg</b><span>총중량 합계</span></div>
                   <div className="kpi"><b>{fmt(netSum, 1)} kg</b><span>실중량 합계</span></div>
                   <div className="kpi"><b>{inKg > 0 ? `${fmt(yieldPct, 1)} %` : '-'}</b><span>생산 수율 (실중량 ÷ 투입 합계)</span></div>
@@ -1177,7 +1227,7 @@ export default function Production() {
                 <textarea value={run.notes} disabled={locked} onChange={(e) => P((r) => ({ ...r, notes: e.target.value }))} />
                 <div className="row" style={{ marginTop: 8 }}>
                   <button className="btn pri" disabled={locked || !canClose || noUser} onClick={close}>일지 마감 · 로트 등록</button>
-                  {locked ? <Badge kind="ok">마감됨 (로트 등록 완료)</Badge> : <span className="mute">마감 조건: 롤 1개 이상(실중량 입력), 출고 전 5항목 모두 합격{noUser ? ', 작업자 이름' : ''}</span>}
+                  {locked ? <Badge kind="ok">마감됨 (로트 등록 완료)</Badge> : <span className="mute">마감 조건: {runUnitLabel} 1개 이상(실중량 입력), 출고 전 5항목 모두 합격{noUser ? ', 작업자 이름' : ''}</span>}
                 </div>
               </Card>
             </>
@@ -1256,8 +1306,14 @@ export default function Production() {
                 <td>{!isBlankPrint && run ? `${run.workers} 명` : '        명'}</td>
               </tr>
               <tr style={{ height: 22 }}>
+                <th>생산수량</th>
+                <td colSpan={2}>
+                  {!isBlankPrint && run
+                    ? <b>{run.rolls.length} {printUnitLabel}</b>
+                    : <span>□ 롤 &nbsp; □ 크레이트 (&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;개)</span>}
+                </td>
                 <th>비가동·특기</th>
-                <td colSpan={7}>{!isBlankPrint && run ? run.downtime : '준비·청소 및 특이사항 없음 (정상 가동)'}</td>
+                <td colSpan={4}>{!isBlankPrint && run ? run.downtime : '준비·청소 및 특이사항 없음 (정상 가동)'}</td>
               </tr>
             </tbody>
           </table>
@@ -1383,7 +1439,7 @@ export default function Production() {
         {/* 6. 롤별 생산 확인 */}
         <div>
           <div className="print-sec-title">
-            6. SMC 생산 확인 (권장 설정값 — 폭: {activeSetting?.input.widthMm ?? activeProduct?.widthMm ?? 1100}mm / 속도: {activeSetting?.input.speed ?? 10}m/min / D/B 1·2: {activeSetting ? fmt(activeSetting.output.boxGapMm, 2) : '-'}mm / 컷터 1·2: {activeSetting ? activeSetting.output.cutterRpm.map((r) => (r === null ? 'OFF' : fmt(r, 1))).join('/') : '-'} RPM / 목표단중: {activeSetting?.input.arealKgM2 ?? activeProduct?.arealKgM2 ?? 4.6}kg/㎡)
+            6. SMC 생산 확인 ({!isBlankPrint && run ? `단위: ${printUnitLabel} · ${run.rolls.length}${printUnitLabel}` : '단위: □롤 □크레이트'} / 권장 설정값 — 폭: {activeSetting?.input.widthMm ?? activeProduct?.widthMm ?? 1100}mm / 속도: {activeSetting?.input.speed ?? 10}m/min / D/B 1·2: {activeSetting ? fmt(activeSetting.output.boxGapMm, 2) : '-'}mm / 컷터 1·2: {activeSetting ? activeSetting.output.cutterRpm.map((r) => (r === null ? 'OFF' : fmt(r, 1))).join('/') : '-'} RPM / 목표단중: {activeSetting?.input.arealKgM2 ?? activeProduct?.arealKgM2 ?? 4.6}kg/㎡)
           </div>
           <table className="print-tbl roll-tbl" style={{ marginBottom: 6, width: '100%', tableLayout: 'fixed' }}>
             <thead>
@@ -1427,7 +1483,9 @@ export default function Production() {
                 )
               })}
               <tr style={{ height: 22, background: '#f8fafc' }}>
-                <th colSpan={10} className="r" style={{ fontWeight: 800 }}>합계 (TTL)</th>
+                <th colSpan={10} className="r" style={{ fontWeight: 800 }}>
+                  합계 (TTL · {!isBlankPrint && run ? `${run.rolls.length} ${printUnitLabel}` : '___ 롤 / 크레이트'})
+                </th>
                 <th className="r" style={{ fontWeight: 800 }}>{!isBlankPrint && run ? fmt(run.rolls.reduce((s, x) => s + x.grossKg, 0), 1) : ''}</th>
                 <th className="r" style={{ fontWeight: 800 }}>{!isBlankPrint && run ? fmt(run.rolls.reduce((s, x) => s + x.netKg, 0), 1) : ''}</th>
                 <th style={{ textAlign: 'center', fontWeight: 800 }}>생산수율</th>

@@ -163,6 +163,8 @@ export interface CloudFieldRecord {
   updated_at: string
 }
 
+export type ProductionUnit = 'roll' | 'crate'
+
 export interface Roll {
   widthMm: number; speed: number; db1: number; db2: number
   cut1: number; cut2: number; arealKgM2: number; thicknessMm: number
@@ -176,6 +178,7 @@ export interface ProductionRun {
   lotNo: string
   mixOrderId: string
   settingRunId: string
+  unit?: ProductionUnit // 생산수량 단위: 'roll'(롤) | 'crate'(크레이트), 기본 'roll'
   tempC: number
   humidity: number
   weather: string

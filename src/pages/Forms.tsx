@@ -12,6 +12,8 @@ export default function Forms() {
   const [tab, setTab] = useState<FormKey>('daily_new')
   const [blank, setBlank] = useState<boolean>(false)
   const [prodSub, setProdSub] = useState<'v4' | 'v05'>('v4')
+  const [qtyUnit, setQtyUnit] = useState<'roll' | 'crate'>('roll')
+  const qtyUnitLabel = qtyUnit === 'crate' ? '크레이트' : '롤'
   const [mixSub, setMixSub] = useState<'40' | '30'>('40')
   const [lblProd, setLblProd] = useState('SMCSHEETWTR33')
   const [lblLot, setLblLot] = useState(() => `${s.siteCode}${today().slice(2).replace(/-/g, '')}-01`)
@@ -40,6 +42,12 @@ export default function Forms() {
         </div>
 
         <div className="row">
+          {(tab === 'daily_new' || tab === 'prod_17') && (
+            <select value={qtyUnit} onChange={(e) => setQtyUnit(e.target.value as 'roll' | 'crate')}>
+              <option value="roll">생산수량 단위: 롤</option>
+              <option value="crate">생산수량 단위: 크레이트</option>
+            </select>
+          )}
           {tab === 'prod_17' && (
             <select value={prodSub} onChange={(e) => setProdSub(e.target.value as 'v4' | 'v05')}>
               <option value="v4">생산일지 (4) — 1배치 (수지 350kg)</option>
@@ -201,7 +209,7 @@ export default function Forms() {
             </div>
           </div>
 
-          <div className="print-sec-title">6. 생산 확인 (Doctor Box 높이 · 유리섬유 컷터 RPM · 단중 · 생산중량)</div>
+          <div className="print-sec-title">6. 생산 확인 (생산수량 단위: {blank ? '□롤 □크레이트' : qtyUnitLabel} · Doctor Box 높이 · 유리섬유 컷터 RPM · 단중 · 생산중량)</div>
           <table className="print-tbl">
             <thead>
               <tr style={{ background: '#ecfdf5' }}>
@@ -236,7 +244,7 @@ export default function Forms() {
                 </tr>
               ))}
               <tr>
-                <th colSpan={9} className="r">TTL (합계)</th>
+                <th colSpan={9} className="r">TTL (합계 · 단위: {blank ? '롤 / 크레이트' : qtyUnitLabel})</th>
                 <th></th>
                 <th></th>
                 <th>생산수율: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;%</th>
@@ -392,7 +400,7 @@ export default function Forms() {
             </div>
           </div>
 
-          <div className="print-sec-title">4. SMC 생산 확인 (1 ~ 17번 롤 기록)</div>
+          <div className="print-sec-title">4. SMC 생산 확인 (1 ~ 17번 {blank ? '롤 / 크레이트' : qtyUnitLabel} 기록)</div>
           <table className="print-tbl" style={{ marginBottom: 8 }}>
             <thead>
               <tr>
@@ -415,7 +423,7 @@ export default function Forms() {
                 </tr>
               ))}
               <tr>
-                <th colSpan={10} className="r">TTL</th>
+                <th colSpan={10} className="r">TTL (단위: {blank ? '롤 / 크레이트' : qtyUnitLabel})</th>
                 <th></th>
                 <th>생산수율</th>
                 <th></th>
