@@ -357,7 +357,7 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="mute" style={{ fontSize: 12.5 }}>
-          ✅ <b>컴파운드 1배치 합계:</b> <code>303.0 phr (1,515 kg)</code> &nbsp;|&nbsp; <b>유리섬유:</b> <code>142.0 phr (710 kg · GF 31.91%)</code> &nbsp;|&nbsp; <b>닥터블레이드(D/B 1·2) 높이:</b> <code>1.49 / 1.49 mm (총 갭 2.97mm · L=2.5mm 기준)</code> &nbsp;|&nbsp; <b>1배치 시트 생산량:</b> <code>445.0 phr (2,225 kg · 740kg×3롤)</code>
+          ✅ <b>컴파운드 1배치 합계:</b> <code>303.0 phr (1,515 kg)</code> &nbsp;|&nbsp; <b>유리섬유:</b> <code>142.0 phr (710 kg · GF 31.91%)</code> &nbsp;|&nbsp; <b>닥터블레이드(D/B 1·2) 높이:</b> <code>1.49 / 1.49 mm (총 갭 2.97mm · L=2.5mm 기준)</code> &nbsp;|&nbsp; <b>1배치 시트 생산량:</b> <code>445.0 phr (2,225 kg · 740kg×3롤/크레이트)</code>
         </div>
       </Card>
 

@@ -206,7 +206,7 @@ export default function Recipes() {
                       <div style={{ padding: '10px 12px', background: '#fefce8', borderRadius: 8, border: '1px solid #fde68a' }}>
                         <b style={{ color: '#854d0e', fontSize: 13 }}>③ 숙성 24h 성형점도 45만 cps 안착</b>
                         <div className="mute" style={{ fontSize: 12, marginTop: 4 }}>
-                          초기점도 380 PS(SM 7.0phr) → 35℃ 숙성 24~30시간 후 성형 최적 점도(450,000 cps)에 안정 도달하며, 1배치당 <b>2,225 kg (740kg×3롤)</b>이 생산됩니다.
+                          초기점도 380 PS(SM 7.0phr) → 35℃ 숙성 24~30시간 후 성형 최적 점도(450,000 cps)에 안정 도달하며, 1배치당 <b>2,225 kg (740kg×3롤/크레이트)</b>이 생산됩니다.
                         </div>
                       </div>
                     </div>

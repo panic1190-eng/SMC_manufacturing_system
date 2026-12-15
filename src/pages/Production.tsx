@@ -7,15 +7,18 @@ import { glassFraction, scaleRecipe } from '../engine/calc'
 import type { DB, ProductionRun, ProductionUnit, Roll } from '../types'
 import { APP_VERSION } from '../App'
 
-const unitOf = (u?: ProductionUnit): ProductionUnit => (u === 'crate' ? 'crate' : 'roll')
-const unitLabelOf = (u?: ProductionUnit): string => (u === 'crate' ? '크레이트' : '롤')
+const unitLabelOf = (u?: ProductionUnit): string =>
+  u === 'crate' ? '크레이트' : u === 'roll' ? '롤' : '롤/크레이트'
 
 function formatQtySummary(runs: ProductionRun[]): string {
-  const rolls = runs.reduce((s, r) => s + (unitOf(r.unit) === 'roll' ? r.rolls.length : 0), 0)
-  const crates = runs.reduce((s, r) => s + (unitOf(r.unit) === 'crate' ? r.rolls.length : 0), 0)
-  if (rolls > 0 && crates > 0) return `${rolls} 롤 · ${crates} 크레이트`
-  if (crates > 0) return `${crates} 크레이트`
-  return `${rolls} 롤`
+  const rolls = runs.reduce((s, r) => s + (r.unit === 'roll' ? r.rolls.length : 0), 0)
+  const crates = runs.reduce((s, r) => s + (r.unit === 'crate' ? r.rolls.length : 0), 0)
+  const both = runs.reduce((s, r) => s + (!r.unit ? r.rolls.length : 0), 0)
+  const parts: string[] = []
+  if (rolls > 0) parts.push(`${rolls} 롤`)
+  if (crates > 0) parts.push(`${crates} 크레이트`)
+  if (both > 0) parts.push(`${both} 롤/크레이트`)
+  return parts.length > 0 ? parts.join(' · ') : '0 롤/크레이트'
 }
 
 const VISC_LABELS = ['초기', '5분', '10분', '15분', '20분', '25분']
@@ -525,8 +528,7 @@ export default function Production() {
       : []
 
   const isBlankPrint = printMode === 'blank' || !run
-  const printUnit = run ? unitOf(run.unit) : createUnit
-  const printUnitLabel = unitLabelOf(printUnit)
+  const printUnitLabel = run ? unitLabelOf(run.unit) : unitLabelOf(createUnit)
 
   return (
     <>
@@ -1000,7 +1002,7 @@ export default function Production() {
           const recipe = db.recipes.find((r) => r.id === mix?.recipeId)
           const st = db.settingRuns.find((s) => s.id === run.settingRunId)
           const locked = run.status === 'closed'
-          const runUnit = unitOf(run.unit)
+          const runUnit = run.unit
           const runUnitLabel = unitLabelOf(run.unit)
           const P = (fn: (r: ProductionRun) => ProductionRun) => patch(run.id, fn)
           const netSum = run.rolls.reduce((s, x) => s + x.netKg, 0)

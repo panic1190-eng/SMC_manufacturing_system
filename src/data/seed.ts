@@ -198,7 +198,7 @@ export function buildBestWaterTankSeed() {
       grossKg: 755,
       netKg: 740,
       finalVisc: 450000,
-      note: `${no}번 롤 양호 (BEST 배합)`,
+      note: `${no}번 롤/크레이트 양호 (BEST 배합)`,
     })),
     matLots,
     actualUse,
